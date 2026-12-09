@@ -26,28 +26,27 @@ jobs:
         run: |
           dnf install -y --setopt=install_weak_deps=False \
             buildstream buildstream-plugins buildbox buildbox-casd buildbox-fuse \
-            buildbox-run-hosttools buildbox-run-bubblewrap bubblewrap fuse3 git \
+            buildbox-run-bubblewrap bubblewrap fuse3 git \
             python3-pip python3-dulwich buildah skopeo ca-certificates
-          ln -sf /usr/bin/buildbox-run-hosttools /usr/bin/buildbox-run
+          ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           buildbox-run --version || true
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
 
       - name: Build rootfs with BuildStream
         env:
-          XDG_CACHE_HOME: ${{ github.workspace }}/.bst-cache
+          XDG_CACHE_HOME: /tmp/bst-cache
         run: |
-          rm -rf "${XDG_CACHE_HOME}/buildstream/artifacts"
-          mkdir -p "${XDG_CACHE_HOME}"
+          mkdir -p /tmp/bst-cache
+          mount -t tmpfs -o size=24G tmpfs /tmp/bst-cache
+          bst build system/rootfs-config.bst
+          rm -rf ./test_cfg && bst artifact checkout system/rootfs-config.bst --directory ./test_cfg
+          ls -la ./test_cfg/usr/lib/os-release ./test_cfg/etc/xdg/labwc/autostart
+
           bst build image/rootfs.bst
           bst artifact checkout image/rootfs.bst --directory ./rootfs
           rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
           tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
-          echo "=== Dumping BuildStream element sub-logs ==="
-          for pat in "deps-seatd" "deps-wlroots" "deps-labwc" "system-bootc-kernel-layout" "image-rootfs"; do
-            echo ">>> LOG: $pat <<<"
-            cat "${XDG_CACHE_HOME}/buildstream/logs/my-fsdk-lxqt-bootc/${pat}"/*-build.*.log 2>/dev/null | tail -n 35 || true
-          done
           echo "=== Verifying key artifacts in rootfs ==="
           ls -la ./rootfs/usr/bin/labwc ./rootfs/usr/lib/libwlroots-0.18.so ./rootfs/usr/lib/modules/*/vmlinuz
           test -f ./rootfs/usr/bin/labwc
