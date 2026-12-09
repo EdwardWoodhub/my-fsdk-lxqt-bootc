@@ -19,21 +19,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install BuildStream 2, Buildbox & Plugins
+      - name: Install BuildStream 2, Buildbox & Buildah
         run: |
           dnf install -y --setopt=install_weak_deps=False \
             buildstream buildstream-plugins buildbox bubblewrap fuse3 git \
-            python3-pip python3-dulwich skopeo ca-certificates
+            python3-pip python3-dulwich buildah skopeo ca-certificates
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
-          python3 -c "import importlib.metadata as m; print('community plugins:', m.version('buildstream-plugins-community'))"
 
-      - name: Build OCI image
+      - name: Build rootfs with BuildStream
         run: |
-          bst build image/oci-bootc.bst
-          bst artifact checkout image/oci-bootc.bst --directory ./oci-output
+          bst build image/rootfs.bst
+          bst artifact checkout image/rootfs.bst --tar ./rootfs.tar
 
-      - name: Push to GHCR
+      - name: Package as bootc OCI image & Push to GHCR
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
-          skopeo copy oci:./oci-output docker://ghcr.io/${{ github.repository }}:latest
+          cat << 'DOCKERFILE' > Containerfile.bootc
+          FROM scratch
+          ADD rootfs.tar /
+          LABEL containers.bootc="1"
+          DOCKERFILE
+
+          IMAGE_REF=$(echo "ghcr.io/${{ github.repository }}:latest" | tr '[:upper:]' '[:lower:]')
+          buildah build --format oci -f Containerfile.bootc -t "${IMAGE_REF}" .
+          echo "${{ secrets.GITHUB_TOKEN }}" | buildah login ghcr.io -u "${{ github.actor }}" --password-stdin
+          buildah push "${IMAGE_REF}" "docker://${IMAGE_REF}"
