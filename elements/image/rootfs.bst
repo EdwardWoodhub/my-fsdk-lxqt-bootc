@@ -2,9 +2,6 @@ kind: compose
 
 build-depends:
 - junctions/freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
-
-depends:
-- junctions/freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - junctions/freedesktop-sdk.bst:components/linux.bst
 - junctions/freedesktop-sdk.bst:components/systemd.bst
 - junctions/freedesktop-sdk.bst:components/networkmanager.bst
