@@ -26,8 +26,9 @@ jobs:
         run: |
           dnf install -y --setopt=install_weak_deps=False \
             buildstream buildstream-plugins buildbox buildbox-casd buildbox-fuse \
-            buildbox-run-bubblewrap bubblewrap fuse3 git \
+            buildbox-run-hosttools buildbox-run-bubblewrap bubblewrap fuse3 git \
             python3-pip python3-dulwich buildah skopeo ca-certificates
+          ln -sf /usr/bin/buildbox-run-hosttools /usr/bin/buildbox-run
           buildbox-run --version || true
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
@@ -36,6 +37,7 @@ jobs:
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.bst-cache
         run: |
+          rm -rf "${XDG_CACHE_HOME}/buildstream/artifacts"
           mkdir -p "${XDG_CACHE_HOME}"
           bst build image/rootfs.bst
           bst artifact checkout image/rootfs.bst --directory ./rootfs
