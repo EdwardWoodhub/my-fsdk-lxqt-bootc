@@ -110,6 +110,8 @@ jobs:
           tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
 
       - name: Package as bootc OCI image & Push to GHCR
+        env:
+          STORAGE_DRIVER: vfs
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | buildah login -u "${{ github.actor }}" --password-stdin ghcr.io
           IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
