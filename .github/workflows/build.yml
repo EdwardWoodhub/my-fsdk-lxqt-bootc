@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths-ignore:
       - ".github/workflows/smoke-test.yml"
+      - ".github/workflows/bib-qemu-test.yml"
       - "**/*.md"
   workflow_dispatch:
 
