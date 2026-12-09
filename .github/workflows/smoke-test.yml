@@ -1,0 +1,63 @@
+name: Smoke Test OCI Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'OCI image tag to test'
+        required: false
+        default: 'latest'
+  workflow_run:
+    workflows: ["Build my-fsdk-lxqt-bootc OCI Image"]
+    types:
+      - completed
+
+jobs:
+  smoke-test:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      packages: read
+
+    steps:
+      - name: Login to GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Run static container smoke test
+        run: |
+          TAG="${{ inputs.image_tag || 'latest' }}"
+          IMAGE_REF=$(echo "ghcr.io/${{ github.repository }}:${TAG}" | tr '[:upper:]' '[:lower:]')
+          echo "Testing image: ${IMAGE_REF}"
+          docker pull "${IMAGE_REF}"
+
+          docker run --rm --entrypoint /bin/sh "${IMAGE_REF}" -c '
+            set -eu
+
+            echo "=== 1. Systemd Check ==="
+            /usr/lib/systemd/systemd --version | head -n 2
+
+            echo "=== 2. labwc Binary & Shared Libs Check ==="
+            LABWC_BIN=$(command -v labwc)
+            echo "Found labwc: $LABWC_BIN"
+            if ldd "$LABWC_BIN" | grep -q "not found"; then
+              echo "ERROR: Missing shared libraries for labwc:"
+              ldd "$LABWC_BIN" | grep "not found"
+              exit 1
+            fi
+            echo "labwc shared libraries: OK"
+
+            echo "=== 3. Kernel & Modules Layout (Diagnostic) ==="
+            ls -la /boot 2>/dev/null || echo "/boot not found"
+            ls -la /usr/lib/modules 2>/dev/null || echo "/usr/lib/modules not found"
+            find /usr/lib/modules /boot -maxdepth 3 \( -name "vmlinuz*" -o -name "initramfs*" -o -name "initrd*" \) 2>/dev/null || true
+
+            echo "=== 4. Bootc / OSTree / Composefs Presence (Diagnostic) ==="
+            for bin in bootc ostree composefs-info bootctl; do
+              if command -v "$bin" >/dev/null 2>&1; then
+                echo "[OK] $bin -> $(command -v "$bin")"
+              else
+                echo "[MISSING] $bin"
+              fi
+            done
+          '
