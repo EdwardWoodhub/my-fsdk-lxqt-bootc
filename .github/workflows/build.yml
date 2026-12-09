@@ -33,6 +33,8 @@ jobs:
       - name: Build rootfs with BuildStream
         run: |
           bst build image/rootfs.bst
+          echo "=== labwc build log ==="
+          find "${XDG_CACHE_HOME:-$HOME/.cache}/buildstream/logs" -path "*deps-labwc*" -exec cat {} + || true
           echo "=== deps/wlroots.bst contents ==="
           bst artifact list-contents deps/wlroots.bst || true
           echo "=== deps/labwc.bst contents ==="
