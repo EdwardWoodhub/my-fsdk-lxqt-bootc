@@ -37,6 +37,18 @@ jobs:
           rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
           tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
           echo "=== Inspecting checked-out rootfs ==="
+          bst --version
+          bst show image/rootfs.bst --deps all --format "%{name} | %{state} | %{full-key}" | grep -E "labwc|wlroots|bootc-kernel-layout|image/rootfs" || true
+          ls -la ./rootfs/usr/bin | grep -E "labwc|wayland|seatd|weston" || true
+          ls -la ./rootfs/usr/lib | grep -i wlroots || true
+          ls -la ./rootfs/usr/lib/modules/*/vmlinuz 2>&1 || true
+          test -f ./rootfs/usr/bin/labwc
+          test -f ./rootfs/usr/lib/libwlroots-0.18.so
+          ls ./rootfs/usr/lib/modules/*/vmlinuz >/dev/null 2>&1
+          tar -tf ./rootfs.tar | grep -E "(\./)?usr/bin/labwc$"
+          tar -tf ./rootfs.tar | grep -E "(\./)?usr/lib/libwlroots-0.18.so$"
+          tar -tf ./rootfs.tar | grep -E "(\./)?usr/lib/modules/[^/]+/vmlinuz$"
+          echo "=== Inspecting checked-out rootfs ==="
           ls -la ./rootfs/usr/bin/labwc ./rootfs/usr/lib/libwlroots-0.18.so 2>&1 || true
           ls -la ./rootfs/usr/lib/modules/*/vmlinuz 2>&1 || true
           find ./rootfs/usr/lib/modules -maxdepth 3 2>&1 || true
