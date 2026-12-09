@@ -11,9 +11,6 @@ on:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
-    container:
-      image: fedora:44
-      options: --privileged
     permissions:
       contents: read
       packages: write
@@ -22,53 +19,59 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install BuildStream 2, Buildbox & Buildah
-        run: |
-          dnf install -y --setopt=install_weak_deps=False \
-            buildstream buildstream-plugins buildbox buildbox-casd buildbox-fuse \
-            buildbox-run-bubblewrap bubblewrap fuse3 git \
-            python3-pip python3-dulwich buildah skopeo ca-certificates
-          dnf install -y --setopt=install_weak_deps=False buildbox-run-userchroot || true
-          ls -la /usr/bin/buildbox* /etc/alternatives/buildbox* || true
-          if [ -x /usr/bin/buildbox-run-userchroot ]; then
-            ln -sf /usr/bin/buildbox-run-userchroot /usr/bin/buildbox-run
-          fi
-          buildbox-run --version || true
-          python3 -m pip install --prefix=/usr --break-system-packages \
-            buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
-
-      - name: Build rootfs with BuildStream
+      - name: Build rootfs & OCI image in privileged Fedora 44 container
         env:
-          XDG_CACHE_HOME: /tmp/bst-cache
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          mkdir -p /tmp/bst-cache
-          mount -t tmpfs -o size=24G tmpfs /tmp/bst-cache
-          bst build system/rootfs-config.bst
-          cat /tmp/bst-cache/buildstream/logs/my-fsdk-lxqt-bootc/system-rootfs-config/*-build.*.log || true
-          rm -rf ./test_cfg && bst artifact checkout system/rootfs-config.bst --directory ./test_cfg
-          find ./test_cfg -maxdepth 4
-          ls -la ./test_cfg/usr/lib/os-release ./test_cfg/etc/xdg/labwc/autostart
+          podman run --rm --privileged \
+            -v "${{ github.workspace }}:/work" \
+            -w /work \
+            -e GITHUB_TOKEN \
+            -e GITHUB_ACTOR \
+            -e GITHUB_REPOSITORY \
+            -e XDG_CACHE_HOME=/tmp/bst-cache \
+            registry.fedoraproject.org/fedora:44 \
+            bash -euxo pipefail -c '
+              dnf install -y --setopt=install_weak_deps=False \
+                buildstream buildstream-plugins buildbox buildbox-casd buildbox-fuse \
+                buildbox-run-bubblewrap bubblewrap fuse3 git \
+                python3-pip python3-dulwich buildah skopeo ca-certificates
+              ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
+              python3 -m pip install --prefix=/usr --break-system-packages \
+                buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
 
-          bst build image/rootfs.bst
-          bst artifact checkout image/rootfs.bst --directory ./rootfs
-          rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
-          tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
-          echo "=== Verifying key artifacts in rootfs ==="
-          ls -la ./rootfs/usr/bin/labwc ./rootfs/usr/lib/libwlroots-0.18.so ./rootfs/usr/lib/modules/*/vmlinuz
-          test -f ./rootfs/usr/bin/labwc
-          test -f ./rootfs/usr/lib/libwlroots-0.18.so
-          ls ./rootfs/usr/lib/modules/*/vmlinuz >/dev/null 2>&1
+              mkdir -p /tmp/bst-cache
+              mount -t tmpfs -o size=24G tmpfs /tmp/bst-cache
 
-      - name: Package as bootc OCI image & Push to GHCR
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | buildah login -u "${{ github.actor }}" --password-stdin ghcr.io
-          IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
-          CTR=$(buildah from scratch)
-          buildah add "$CTR" ./rootfs.tar /
-          buildah config \
-            --label containers.bootc=1 \
-            --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
-            --cmd '["/sbin/init"]' \
-            "$CTR"
-          buildah commit "$CTR" "$IMAGE_NAME"
-          buildah push "$IMAGE_NAME"
+              # 1. 冒烟验证沙箱 /buildstream-install 能否完整回传进 CAS 并检出
+              bst build system/rootfs-config.bst
+              rm -rf ./test_cfg && bst artifact checkout system/rootfs-config.bst --directory ./test_cfg
+              ls -la ./test_cfg/usr/lib/os-release ./test_cfg/etc/xdg/labwc/autostart
+
+              # 2. 构建完整 rootfs
+              bst build image/rootfs.bst
+              rm -rf ./rootfs && bst artifact checkout image/rootfs.bst --directory ./rootfs
+              rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
+              tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
+
+              echo "=== Verifying key artifacts in rootfs ==="
+              ls -la ./rootfs/usr/bin/labwc ./rootfs/usr/lib/libwlroots-0.18.so ./rootfs/usr/lib/modules/*/vmlinuz
+              test -f ./rootfs/usr/bin/labwc
+              test -f ./rootfs/usr/lib/libwlroots-0.18.so
+              ls ./rootfs/usr/lib/modules/*/vmlinuz >/dev/null 2>&1
+
+              # 3. 打包并推送 bootc OCI 镜像
+              echo "${GITHUB_TOKEN}" | buildah login -u "${GITHUB_ACTOR}" --password-stdin ghcr.io
+              IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
+              CTR=$(buildah from scratch)
+              buildah add "$CTR" ./rootfs.tar /
+              buildah config \
+                --label containers.bootc=1 \
+                --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
+                --cmd '\''["/sbin/init"]'\'' \
+                "$CTR"
+              buildah commit "$CTR" "$IMAGE_NAME"
+              buildah push "$IMAGE_NAME"
+            '
