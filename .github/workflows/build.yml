@@ -34,7 +34,7 @@ jobs:
             pixman-devel systemd-devel glib2-devel hwdata-devel \
             libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
             xorg-x11-server-Xwayland-devel libseat-devel libdisplay-info-devel libliftoff-devel libxml2-devel pango-devel cairo-devel \
-            python3-pip python3-dulwich buildah skopeo ca-certificates bootc composefs podman crun dracut kmod cpio zstd gzip xz
+            python3-pip python3-dulwich buildah skopeo ca-certificates bootc composefs podman crun patchelf dracut kmod cpio zstd gzip xz
           ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
@@ -98,21 +98,37 @@ jobs:
           INNER
           ln -sf ../usr/lib/os-release ./rootfs/etc/os-release
 
-          # 合入 bootc、podman、crun、composefs 与 lsinitrd（及解包依赖 cpio/zstd/xz/gzip）
-          cp -a /usr/bin/bootc ./rootfs/usr/bin/bootc
-          cp -a /usr/bin/podman ./rootfs/usr/bin/podman
-          cp -a /usr/bin/crun ./rootfs/usr/bin/crun
+          # 合入 lsinitrd 与基础解压工具（均兼容系统 glibc 或纯脚本）
           cp -a /usr/bin/lsinitrd ./rootfs/usr/bin/lsinitrd
-          mkdir -p ./rootfs/usr/libexec/podman ./rootfs/etc/containers
-          cp -a /usr/libexec/podman/* ./rootfs/usr/libexec/podman/ 2>/dev/null || true
-          cp -a /etc/containers/* ./rootfs/etc/containers/ 2>/dev/null || true
-          cp -a /usr/bin/composefs-info ./rootfs/usr/bin/composefs-info 2>/dev/null || true
           for tool in cpio zstd unzstd xz unxz gzip gunzip; do
             if [ -x "/usr/bin/${tool}" ] && [ ! -e "./rootfs/usr/bin/${tool}" ]; then
               cp -a "/usr/bin/${tool}" "./rootfs/usr/bin/${tool}"
             fi
           done
+
+          # 为 Fedora 44 编译的 bootc / podman / crun / conmon 建立独立 /opt/fedora-rt 运行库，避免 glibc 2.43 冲突
+          mkdir -p ./rootfs/opt/fedora-rt/lib64 ./rootfs/usr/libexec/podman ./rootfs/etc/containers
+          cp -a /lib64/ld-linux-x86-64.so.2 ./rootfs/opt/fedora-rt/lib64/
+          cp -a /usr/bin/bootc ./rootfs/usr/bin/bootc
+          cp -a /usr/bin/podman ./rootfs/usr/bin/podman
+          cp -a /usr/bin/crun ./rootfs/usr/bin/crun
+          cp -a /usr/libexec/podman/* ./rootfs/usr/libexec/podman/ 2>/dev/null || true
+          cp -a /etc/containers/* ./rootfs/etc/containers/ 2>/dev/null || true
+          cp -a /usr/bin/composefs-info ./rootfs/usr/bin/composefs-info 2>/dev/null || true
           cp -a /usr/libexec/libostree* ./rootfs/usr/libexec/ 2>/dev/null || true
+
+          FEDORA_BINS="./rootfs/usr/bin/bootc ./rootfs/usr/bin/podman ./rootfs/usr/bin/crun"
+          [ -f ./rootfs/usr/bin/composefs-info ] && FEDORA_BINS="$FEDORA_BINS ./rootfs/usr/bin/composefs-info"
+          [ -f ./rootfs/usr/libexec/podman/conmon ] && FEDORA_BINS="$FEDORA_BINS ./rootfs/usr/libexec/podman/conmon"
+          [ -f ./rootfs/usr/libexec/podman/netavark ] && FEDORA_BINS="$FEDORA_BINS ./rootfs/usr/libexec/podman/netavark"
+          [ -f ./rootfs/usr/libexec/podman/aardvark-dns ] && FEDORA_BINS="$FEDORA_BINS ./rootfs/usr/libexec/podman/aardvark-dns"
+
+          for bin in $FEDORA_BINS; do
+            ldd "$bin" 2>/dev/null | awk '/=> \// {print $3}' | while read -r so; do
+              [ -e "$so" ] && cp -anL "$so" ./rootfs/opt/fedora-rt/lib64/
+            done
+            patchelf --set-interpreter /opt/fedora-rt/lib64/ld-linux-x86-64.so.2                      --set-rpath /opt/fedora-rt/lib64 "$bin"
+          done
 
           cat << 'INNER' > ./rootfs/etc/xdg/labwc/autostart
           lxqt-panel &
@@ -150,9 +166,9 @@ jobs:
           mkdir -p ./rootfs/etc/ld.so.conf.d
           printf '/usr/lib\n/usr/lib/x86_64-linux-gnu\n' > ./rootfs/etc/ld.so.conf.d/00-local.conf
           # 自动递归补齐 labwc / wlroots 在 freedesktop-sdk 底座中缺失的共享库
-          for _ in 1 2 3 4 5; do
+          for _ in 1 2 3 4; do
             ldconfig -r ./rootfs
-            MISSING=$(chroot ./rootfs /usr/bin/ldd /usr/bin/labwc /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/libexec/podman/conmon 2>/dev/null | awk '/=> not found/ {print $1}' | sort -u)
+            MISSING=$(chroot ./rootfs /usr/bin/ldd /usr/bin/labwc 2>/dev/null | awk '/=> not found/ {print $1}' | sort -u)
             [ -z "$MISSING" ] && break
             for lib in $MISSING; do
               base="${lib%%.so*}.so"
@@ -173,12 +189,14 @@ jobs:
           ldconfig -r ./rootfs
 
           echo "=== Verifying labwc, bootc, podman & lsinitrd inside rootfs ==="
-          chroot ./rootfs /usr/bin/ldd /usr/bin/labwc /usr/bin/bootc /usr/bin/podman /usr/bin/crun
-          if chroot ./rootfs /usr/bin/ldd /usr/bin/labwc /usr/bin/bootc /usr/bin/podman /usr/bin/crun | grep -q "not found"; then
-            echo "ERROR: Still missing shared libraries!"
+          chroot ./rootfs /usr/bin/ldd /usr/bin/labwc
+          if chroot ./rootfs /usr/bin/ldd /usr/bin/labwc | grep -q "not found"; then
+            echo "ERROR: Still missing shared libraries for labwc!"
             exit 1
           fi
+          chroot ./rootfs /usr/bin/bootc --version
           chroot ./rootfs /usr/bin/podman --version
+          chroot ./rootfs /usr/bin/crun --version
           chroot ./rootfs /usr/bin/lsinitrd --mod --kver "${KVER}" | head -n 20
 
           # 5. 校验所有核心产物并打包 rootfs.tar
