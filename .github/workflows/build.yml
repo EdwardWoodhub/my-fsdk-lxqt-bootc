@@ -33,7 +33,13 @@ jobs:
       - name: Build rootfs with BuildStream
         run: |
           bst build image/rootfs.bst
+          echo "=== deps/wlroots.bst contents ==="
+          bst artifact list-contents deps/wlroots.bst || true
+          echo "=== deps/labwc.bst contents ==="
+          bst artifact list-contents deps/labwc.bst || true
           bst artifact checkout image/rootfs.bst --tar ./rootfs.tar
+          echo "=== labwc/wlroots in rootfs.tar ==="
+          tar -tf ./rootfs.tar | grep -iE "labwc|wlroots" || echo "NONE FOUND IN TAR" 
 
       - name: Package as bootc OCI image & Push to GHCR
         run: |
