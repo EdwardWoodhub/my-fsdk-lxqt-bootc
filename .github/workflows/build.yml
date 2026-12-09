@@ -42,6 +42,11 @@ jobs:
           bst artifact checkout image/rootfs.bst --directory ./rootfs
           rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
           tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
+          echo "=== Dumping BuildStream element sub-logs ==="
+          for pat in "deps-wlroots" "deps-labwc" "system-bootc-kernel-layout" "image-rootfs"; do
+            echo ">>> LOG: $pat <<<"
+            cat "${XDG_CACHE_HOME}/buildstream/logs/my-fsdk-lxqt-bootc/${pat}"/*-build.*.log 2>/dev/null | tail -n 35 || true
+          done
           echo "=== Verifying key artifacts in rootfs ==="
           ls -la ./rootfs/usr/bin/labwc ./rootfs/usr/lib/libwlroots-0.18.so ./rootfs/usr/lib/modules/*/vmlinuz
           test -f ./rootfs/usr/bin/labwc
