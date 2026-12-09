@@ -26,11 +26,10 @@ jobs:
         run: |
           dnf install -y --setopt=install_weak_deps=False \
             buildstream buildstream-plugins buildbox buildbox-casd buildbox-fuse \
-            buildbox-run-userchroot userchroot buildbox-run-bubblewrap bubblewrap fuse3 git \
+            buildbox-run-bubblewrap bubblewrap fuse3 git \
             python3-pip python3-dulwich buildah skopeo ca-certificates
-          ln -sf /usr/bin/buildbox-run-userchroot /usr/bin/buildbox-run
+          ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           buildbox-run --version || true
-          userchroot --version || true
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
 
@@ -41,10 +40,11 @@ jobs:
           mkdir -p /tmp/bst-cache
           mount -t tmpfs -o size=24G tmpfs /tmp/bst-cache
 
-          # 1. 冒烟验证 userchroot 沙箱能否完整回传 /buildstream-install
+          # 1. 冒烟验证 bubblewrap 沙箱捕获的单个元素制品结构
           bst build system/rootfs-config.bst
           rm -rf ./test_cfg && bst artifact checkout --deps none system/rootfs-config.bst --directory ./test_cfg
-          find ./test_cfg -maxdepth 4
+          echo "=== Checked out files in ./test_cfg ==="
+          find ./test_cfg -maxdepth 5
           ls -la ./test_cfg/usr/lib/os-release ./test_cfg/etc/xdg/labwc/autostart
 
           # 2. 构建完整 rootfs
