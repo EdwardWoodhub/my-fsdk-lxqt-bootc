@@ -37,13 +37,13 @@ jobs:
         run: |
           mkdir -p /tmp/bst-cache
           mount -t tmpfs -o size=24G tmpfs /tmp/bst-cache
-          chown -R 1000:1000 /tmp/bst-cache "${{ github.workspace }}"
+          chown -R 1000:1000 /tmp/bst-cache "$(pwd)"
 
           # 以 uid=1000 (builder) 运行 bst，与沙箱内 tomjon (uid=1000) 属主对齐
           su - builder -c "
             set -euxo pipefail
             export XDG_CACHE_HOME=/tmp/bst-cache
-            cd '${{ github.workspace }}'
+            cd '$(pwd)'
 
             bst build system/rootfs-config.bst
             rm -rf ./test_cfg && bst artifact checkout --deps none system/rootfs-config.bst --directory ./test_cfg
