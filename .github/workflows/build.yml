@@ -59,8 +59,31 @@ jobs:
             cp -a ./rootfs/boot/vmlinuz-* "./rootfs/usr/lib/modules/${KVER}/vmlinuz"
           fi
           rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
+
+          # 写入 bootc 必需的 /usr/lib/ostree/prepare-root.conf
+          mkdir -p ./rootfs/usr/lib/ostree
+          cat << 'INNER' > ./rootfs/usr/lib/ostree/prepare-root.conf
+          [composefs]
+          enabled = no
+
+          [root]
+          transient = true
+          INNER
+
+          # 确保 dracut 能在标准路径找到 freedesktop-sdk 的 ostree-prepare-root
+          PREP_BIN=$(find ./rootfs/usr -name ostree-prepare-root -type f 2>/dev/null | head -n 1)
+          if [ -n "$PREP_BIN" ] && [ ! -e /usr/lib/ostree/ostree-prepare-root ]; then
+            mkdir -p /usr/lib/ostree
+            cp -a "$PREP_BIN" /usr/lib/ostree/ostree-prepare-root
+          fi
+
           depmod -b ./rootfs "${KVER}"
-          dracut --force --no-hostonly --kver "${KVER}" --kmoddir "./rootfs/usr/lib/modules/${KVER}"             "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
+          DRACUT_EXTRA=""
+          if [ -d /usr/lib/dracut/modules.d/98ostree ] || [ -d /usr/lib/dracut/modules.d/95ostree ]; then
+            DRACUT_EXTRA="--add ostree"
+          fi
+          dracut --force --no-hostonly ${DRACUT_EXTRA} --kver "${KVER}" --kmoddir "./rootfs/usr/lib/modules/${KVER}" \
+            "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
 
           # 3. 写入完整 os-release（含 bootc-image-builder 必需的 VERSION_ID）与 labwc 自动启动配置
           mkdir -p ./rootfs/usr/lib ./rootfs/etc ./rootfs/etc/xdg/labwc
@@ -154,9 +177,10 @@ jobs:
 
           # 5. 校验所有核心产物并打包 rootfs.tar
           echo "=== Verifying key artifacts in rootfs ==="
-          ls -la ./rootfs/usr/bin/labwc ./rootfs/usr/lib/libwlroots-0.18.so ./rootfs/usr/lib/modules/*/vmlinuz ./rootfs/usr/lib/os-release
+          ls -la ./rootfs/usr/bin/labwc ./rootfs/usr/lib/libwlroots-0.18.so ./rootfs/usr/lib/modules/*/vmlinuz ./rootfs/usr/lib/os-release ./rootfs/usr/lib/ostree/prepare-root.conf
           test -f ./rootfs/usr/bin/labwc
           test -f ./rootfs/usr/lib/libwlroots-0.18.so
+          test -f ./rootfs/usr/lib/ostree/prepare-root.conf
           ls ./rootfs/usr/lib/modules/*/vmlinuz >/dev/null 2>&1
 
           tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
