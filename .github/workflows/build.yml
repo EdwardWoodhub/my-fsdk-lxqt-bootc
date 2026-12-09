@@ -33,17 +33,9 @@ jobs:
       - name: Build rootfs with BuildStream
         run: |
           bst build image/rootfs.bst
-          echo "=== labwc build log ==="
-          find "${XDG_CACHE_HOME:-$HOME/.cache}/buildstream/logs" -path "*deps-labwc*" -exec cat {} + || true
-          echo "=== deps/wlroots.bst contents ==="
-          bst artifact list-contents deps/wlroots.bst || true
-          echo "=== deps/labwc.bst contents ==="
-          bst artifact list-contents deps/labwc.bst || true
-          bst artifact checkout image/rootfs.bst --tar ./rootfs.tar
-          echo "=== labwc/wlroots in rootfs.tar ==="
-          tar -tf ./rootfs.tar | grep -iE "labwc|wlroots" || echo "NONE FOUND IN TAR" 
-          echo "=== raw deps-labwc build log in CI ==="
-          find "${XDG_CACHE_HOME:-$HOME/.cache}/buildstream/logs" -path "*deps-labwc*" -name "*build*" -exec cat {} + || true
+          bst artifact checkout image/rootfs.bst --directory ./rootfs
+          rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
+          tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
 
       - name: Package as bootc OCI image & Push to GHCR
         run: |
