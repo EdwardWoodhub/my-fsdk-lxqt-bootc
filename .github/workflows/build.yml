@@ -103,15 +103,24 @@ jobs:
           # 注册 /usr/lib 到动态链接器并刷新 rootfs 的 ld.so.cache
           mkdir -p ./rootfs/etc/ld.so.conf.d
           printf '/usr/lib\n/usr/lib/x86_64-linux-gnu\n' > ./rootfs/etc/ld.so.conf.d/00-local.conf
-          # 若 freedesktop-sdk 底座缺少 libxml2.so.2，则从构建容器补齐其运行库
-          if ! find ./rootfs/usr/lib* -name 'libxml2.so.2*' | grep -q .; then
-            cp -a /usr/lib64/libxml2.so* ./rootfs/usr/lib/ 2>/dev/null || true
-          fi
+          # 自动递归补齐 labwc / wlroots 在 freedesktop-sdk 底座中缺失的共享库
+          for _ in 1 2 3; do
+            ldconfig -r ./rootfs
+            MISSING=$(chroot ./rootfs /usr/bin/ldd /usr/bin/labwc 2>/dev/null | awk '/=> not found/ {print $1}')
+            [ -z "$MISSING" ] && break
+            for lib in $MISSING; do
+              base="${lib%%.so*}.so"
+              cp -a /usr/lib64/${base}* ./rootfs/usr/lib/ 2>/dev/null || true
+            done
+          done
           ldconfig -r ./rootfs
 
           echo "=== Verifying labwc shared library resolution inside rootfs ==="
           chroot ./rootfs /usr/bin/ldd /usr/bin/labwc
-          ! chroot ./rootfs /usr/bin/ldd /usr/bin/labwc | grep "not found"
+          if chroot ./rootfs /usr/bin/ldd /usr/bin/labwc | grep -q "not found"; then
+            echo "ERROR: Still missing shared libraries!"
+            exit 1
+          fi
 
           # 5. 校验所有核心产物并打包 rootfs.tar
           echo "=== Verifying key artifacts in rootfs ==="
