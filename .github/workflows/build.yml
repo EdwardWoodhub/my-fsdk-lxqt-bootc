@@ -28,7 +28,11 @@ jobs:
             buildstream buildstream-plugins buildbox buildbox-casd buildbox-fuse \
             buildbox-run-bubblewrap bubblewrap fuse3 git \
             python3-pip python3-dulwich buildah skopeo ca-certificates
-          ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
+          dnf install -y --setopt=install_weak_deps=False buildbox-run-userchroot || true
+          ls -la /usr/bin/buildbox* /etc/alternatives/buildbox* || true
+          if [ -x /usr/bin/buildbox-run-userchroot ]; then
+            ln -sf /usr/bin/buildbox-run-userchroot /usr/bin/buildbox-run
+          fi
           buildbox-run --version || true
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
@@ -40,7 +44,9 @@ jobs:
           mkdir -p /tmp/bst-cache
           mount -t tmpfs -o size=24G tmpfs /tmp/bst-cache
           bst build system/rootfs-config.bst
+          cat /tmp/bst-cache/buildstream/logs/my-fsdk-lxqt-bootc/system-rootfs-config/*-build.*.log || true
           rm -rf ./test_cfg && bst artifact checkout system/rootfs-config.bst --directory ./test_cfg
+          find ./test_cfg -maxdepth 4
           ls -la ./test_cfg/usr/lib/os-release ./test_cfg/etc/xdg/labwc/autostart
 
           bst build image/rootfs.bst
