@@ -44,3 +44,10 @@ sources:
   url: https://github.com/labwc/labwc.git
   track: "0.8.*"
   ref: 9af441ecd36bbee66d4df46baa7b482872d989f2
+
+config:
+  install-commands:
+    (>):
+    - |
+      echo "=== Installed files in %{install-root} ==="
+      find "%{install-root}" -maxdepth 4
