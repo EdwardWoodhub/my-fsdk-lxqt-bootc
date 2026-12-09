@@ -37,7 +37,7 @@ jobs:
         env:
           IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
         run: |
-          mkdir -p output /mnt/osbuild-tmp
+          mkdir -p output && sudo mkdir -p /mnt/osbuild-tmp
           sudo podman run --rm --privileged \
             --pull=newer \
             --security-opt label=type:unconfined_t \
