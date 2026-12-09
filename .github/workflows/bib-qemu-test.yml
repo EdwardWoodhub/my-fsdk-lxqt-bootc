@@ -25,20 +25,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf podman skopeo
 
+      - name: Pull target bootc OCI image into root podman storage
+        env:
+          IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login -u "${{ github.actor }}" --password-stdin ghcr.io
+          sudo podman pull "$IMAGE"
+          sudo ls -la /var/lib/containers/storage/overlay
+
       - name: Convert OCI image to QCOW2 via bootc-image-builder
         env:
           IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
         run: |
-          mkdir -p output /tmp/bib-store /tmp/bib-tmp
-          echo "${{ secrets.GITHUB_TOKEN }}" | podman login -u "${{ github.actor }}" --password-stdin --authfile /tmp/auth.json ghcr.io
-
+          mkdir -p output /mnt/osbuild-tmp
           sudo podman run --rm --privileged \
             --pull=newer \
             --security-opt label=type:unconfined_t \
             --security-opt apparmor=unconfined \
-            -e REGISTRY_AUTH_FILE=/run/containers/auth.json \
-            -v /tmp/auth.json:/run/containers/auth.json:ro \
-            -v /tmp/bib-store:/var/lib/containers/storage \
+            -v /var/lib/containers/storage:/var/lib/containers/storage:rshared \
+            -v /mnt/osbuild-tmp:/var/tmp \
             -v "$(pwd)/output:/output" \
             ghcr.io/osbuild/bootc-image-builder:latest \
             --type qcow2 \
