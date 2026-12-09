@@ -28,7 +28,6 @@ jobs:
             buildstream buildstream-plugins buildbox buildbox-casd buildbox-fuse \
             buildbox-run-bubblewrap bubblewrap fuse3 git \
             python3-pip python3-dulwich buildah skopeo ca-certificates
-          ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           buildbox-run --version || true
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
@@ -43,7 +42,7 @@ jobs:
           rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
           tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
           echo "=== Dumping BuildStream element sub-logs ==="
-          for pat in "deps-wlroots" "deps-labwc" "system-bootc-kernel-layout" "image-rootfs"; do
+          for pat in "deps-seatd" "deps-wlroots" "deps-labwc" "system-bootc-kernel-layout" "image-rootfs"; do
             echo ">>> LOG: $pat <<<"
             cat "${XDG_CACHE_HOME}/buildstream/logs/my-fsdk-lxqt-bootc/${pat}"/*-build.*.log 2>/dev/null | tail -n 35 || true
           done
