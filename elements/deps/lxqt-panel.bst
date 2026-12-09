@@ -16,6 +16,15 @@ variables:
     -DCMAKE_BUILD_TYPE=Release
     -DUSE_WAYLAND=ON
 
+public:
+  bst:
+    split-rules:
+      devel:
+      - /usr/include/**
+      - /usr/lib/pkgconfig/**
+      - /usr/lib/*.a
+      runtime:
+      - /**
 sources:
   - kind: git_repo
     url: https://github.com/lxqt/lxqt-panel.git

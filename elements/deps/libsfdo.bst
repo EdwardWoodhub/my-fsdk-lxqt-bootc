@@ -7,6 +7,15 @@ depends:
 - junctions/freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - junctions/freedesktop-sdk.bst:components/glib.bst
 
+public:
+  bst:
+    split-rules:
+      devel:
+      - /usr/include/**
+      - /usr/lib/pkgconfig/**
+      - /usr/lib/*.a
+      runtime:
+      - /**
 sources:
 - kind: git_repo
   url: https://gitlab.freedesktop.org/vyivel/libsfdo.git

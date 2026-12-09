@@ -14,6 +14,15 @@ variables:
     -Dserver=disabled
     -Dexamples=disabled
 
+public:
+  bst:
+    split-rules:
+      devel:
+      - /usr/include/**
+      - /usr/lib/pkgconfig/**
+      - /usr/lib/*.a
+      runtime:
+      - /**
 sources:
 - kind: git_repo
   url: https://git.sr.ht/~kennylevinsen/seatd

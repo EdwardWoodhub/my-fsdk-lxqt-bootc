@@ -36,6 +36,12 @@ jobs:
           bst artifact checkout image/rootfs.bst --directory ./rootfs
           rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
           tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
+          test -f ./rootfs/usr/bin/labwc
+          test -f ./rootfs/usr/lib/libwlroots-0.18.so
+          ls -la ./rootfs/usr/lib/modules/*/vmlinuz
+          tar -tf ./rootfs.tar | grep -E "(\./)?usr/bin/labwc$"
+          tar -tf ./rootfs.tar | grep -E "(\./)?usr/lib/libwlroots-0.18.so$"
+          tar -tf ./rootfs.tar | grep -E "(\./)?usr/lib/modules/[^/]+/vmlinuz$"
 
       - name: Package as bootc OCI image & Push to GHCR
         run: |

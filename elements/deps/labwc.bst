@@ -30,6 +30,15 @@ variables:
   meson-local: >-
     -Dxwayland=enabled
 
+public:
+  bst:
+    split-rules:
+      devel:
+      - /usr/include/**
+      - /usr/lib/pkgconfig/**
+      - /usr/lib/*.a
+      runtime:
+      - /**
 sources:
 - kind: git_repo
   url: https://github.com/labwc/labwc.git

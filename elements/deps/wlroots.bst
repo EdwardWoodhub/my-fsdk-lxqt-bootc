@@ -27,6 +27,15 @@ variables:
     -Dxwayland=enabled
     -Dbackends=drm,libinput
 
+public:
+  bst:
+    split-rules:
+      devel:
+      - /usr/include/**
+      - /usr/lib/pkgconfig/**
+      - /usr/lib/*.a
+      runtime:
+      - /**
 sources:
 - kind: git_repo
   url: https://gitlab.freedesktop.org/wlroots/wlroots.git

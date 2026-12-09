@@ -8,6 +8,15 @@ depends:
   - junctions/freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
   - junctions/freedesktop-sdk.bst:components/qt6.bst
 
+public:
+  bst:
+    split-rules:
+      devel:
+      - /usr/include/**
+      - /usr/lib/pkgconfig/**
+      - /usr/lib/*.a
+      runtime:
+      - /**
 sources:
   - kind: git_repo
     url: https://github.com/lxqt/libqtxdg.git

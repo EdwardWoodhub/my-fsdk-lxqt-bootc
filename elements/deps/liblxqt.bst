@@ -9,6 +9,15 @@ depends:
   - junctions/freedesktop-sdk.bst:components/qt6.bst
   - deps/libqtxdg.bst
 
+public:
+  bst:
+    split-rules:
+      devel:
+      - /usr/include/**
+      - /usr/lib/pkgconfig/**
+      - /usr/lib/*.a
+      runtime:
+      - /**
 sources:
   - kind: git_repo
     url: https://github.com/lxqt/liblxqt.git
