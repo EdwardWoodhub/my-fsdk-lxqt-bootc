@@ -3,6 +3,9 @@ name: Build my-fsdk-lxqt-bootc OCI Image
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - ".github/workflows/smoke-test.yml"
+      - "**/*.md"
   workflow_dispatch:
 
 jobs:
