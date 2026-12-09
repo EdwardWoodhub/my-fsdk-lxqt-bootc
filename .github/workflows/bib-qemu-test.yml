@@ -1,0 +1,68 @@
+name: Test bootc-image-builder & QEMU Boot
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bib-and-qemu:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install QEMU & Podman tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf podman skopeo
+
+      - name: Pull target bootc OCI image into root podman storage
+        env:
+          IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login -u "${{ github.actor }}" --password-stdin ghcr.io
+          sudo podman pull "$IMAGE"
+          sudo podman inspect "$IMAGE" --format '{{json .Config.Labels}}'
+
+      - name: Convert OCI image to QCOW2 via bootc-image-builder
+        env:
+          IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
+        run: |
+          mkdir -p output
+          sudo podman run --rm -it --privileged \
+            --pull=newer \
+            --security-opt label=type:unconfined_t \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            -v "$(pwd)/output:/output" \
+            ghcr.io/osbuild/bootc-image-builder:latest \
+            --type qcow2 \
+            --rootfs ext4 \
+            --local \
+            "$IMAGE"
+          ls -lh output/qcow2/
+
+      - name: Boot QCOW2 in QEMU and capture serial console
+        run: |
+          QCOW2="output/qcow2/disk.qcow2"
+          test -f "$QCOW2"
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/OVMF_VARS.fd
+
+          # 运行 QEMU 90 秒并捕获完整 UEFI + GRUB/systemd-boot + 内核串口输出
+          timeout 90s qemu-system-x86_64 \
+            -machine q35,accel=kvm:tcg \
+            -cpu max \
+            -m 3072 \
+            -smp 2 \
+            -nographic \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive if=pflash,format=raw,file=/tmp/OVMF_VARS.fd \
+            -drive file="$QCOW2",if=virtio,format=qcow2 \
+            -serial mon:stdio | tee /tmp/qemu-serial.log || true
+
+          echo "=== Last 80 lines of QEMU serial console ==="
+          tail -n 80 /tmp/qemu-serial.log
