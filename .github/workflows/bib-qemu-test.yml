@@ -1,6 +1,10 @@
 name: Test bootc-image-builder & QEMU Boot
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/bib-qemu-test.yml"
   workflow_dispatch:
 
 jobs:
