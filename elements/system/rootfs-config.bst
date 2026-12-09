@@ -6,9 +6,9 @@ depends:
 config:
   install-commands:
   - |
-    mount | grep -E "buildstream|tmp|install" || mount
-    ls -la /
-    mkdir -p %{install-root}/usr/lib %{install-root}/etc/xdg/labwc
+    export
+    echo "ROOT_FILES:" /* /usr/* /usr/bin/*
+    /usr/bin/mkdir -p %{install-root}/usr/lib %{install-root}/etc/xdg/labwc
     cat << 'INNER' > %{install-root}/usr/lib/os-release
     NAME="my-fsdk-lxqt-bootc"
     ID=my-fsdk-lxqt-bootc
@@ -21,4 +21,4 @@ config:
     pcmanfm-qt --desktop --profile=lxqt &
     lxqt-notificationd &
     INNER
-    ls -la %{install-root}/usr/lib/os-release
+    echo "INSTALL_FILES:" %{install-root}/* %{install-root}/usr/* %{install-root}/usr/lib/*
