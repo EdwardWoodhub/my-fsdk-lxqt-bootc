@@ -34,7 +34,7 @@ jobs:
             pixman-devel systemd-devel glib2-devel hwdata-devel \
             libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
             xorg-x11-server-Xwayland-devel libseat-devel libdisplay-info-devel libliftoff-devel libxml2-devel pango-devel cairo-devel \
-            python3-pip python3-dulwich buildah skopeo ca-certificates
+            python3-pip python3-dulwich buildah skopeo ca-certificates bootc composefs dracut kmod
           ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
@@ -50,7 +50,7 @@ jobs:
           bst build image/rootfs.bst
           rm -rf ./rootfs && bst artifact checkout image/rootfs.bst --directory ./rootfs
 
-          # 2. 整理 bootc 内核目录结构 (/usr/lib/modules/<kver>/vmlinuz)
+          # 2. 整理 bootc 内核目录结构 (/usr/lib/modules/<kver>/vmlinuz + depmod + initramfs.img)
           KVER=$(ls ./rootfs/usr/lib/modules | head -n 1)
           mkdir -p "./rootfs/usr/lib/modules/${KVER}"
           if [ -f ./rootfs/boot/vmlinuz ]; then
@@ -59,15 +59,26 @@ jobs:
             cp -a ./rootfs/boot/vmlinuz-* "./rootfs/usr/lib/modules/${KVER}/vmlinuz"
           fi
           rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
+          depmod -b ./rootfs "${KVER}"
+          dracut --force --no-hostonly --kver "${KVER}" --kmoddir "./rootfs/usr/lib/modules/${KVER}"             "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
 
-          # 3. 写入 os-release 与 labwc 自动启动配置
-          mkdir -p ./rootfs/usr/lib ./rootfs/etc/xdg/labwc
+          # 3. 写入完整 os-release（含 bootc-image-builder 必需的 VERSION_ID）与 labwc 自动启动配置
+          mkdir -p ./rootfs/usr/lib ./rootfs/etc ./rootfs/etc/xdg/labwc
           cat << 'INNER' > ./rootfs/usr/lib/os-release
           NAME="my-fsdk-lxqt-bootc"
           ID=my-fsdk-lxqt-bootc
+          ID_LIKE=freedesktop
+          VERSION="26.08 (LXQt + labwc)"
+          VERSION_ID="26.08"
           PRETTY_NAME="Freedesktop SDK LXQt + labwc (bootc)"
           HOME_URL="https://github.com/EdwardWoodhub/my-fsdk-lxqt-bootc"
           INNER
+          ln -sf ../usr/lib/os-release ./rootfs/etc/os-release
+
+          # 合入 bootc 与 composefs 用户态工具（供 bootc-image-builder install 及系统内 atomic 升级使用）
+          cp -a /usr/bin/bootc ./rootfs/usr/bin/bootc
+          cp -a /usr/bin/composefs-info ./rootfs/usr/bin/composefs-info 2>/dev/null || true
+          cp -a /usr/libexec/libostree* ./rootfs/usr/libexec/ 2>/dev/null || true
 
           cat << 'INNER' > ./rootfs/etc/xdg/labwc/autostart
           lxqt-panel &
@@ -105,9 +116,9 @@ jobs:
           mkdir -p ./rootfs/etc/ld.so.conf.d
           printf '/usr/lib\n/usr/lib/x86_64-linux-gnu\n' > ./rootfs/etc/ld.so.conf.d/00-local.conf
           # 自动递归补齐 labwc / wlroots 在 freedesktop-sdk 底座中缺失的共享库
-          for _ in 1 2 3; do
+          for _ in 1 2 3 4; do
             ldconfig -r ./rootfs
-            MISSING=$(chroot ./rootfs /usr/bin/ldd /usr/bin/labwc 2>/dev/null | awk '/=> not found/ {print $1}')
+            MISSING=$(chroot ./rootfs /usr/bin/ldd /usr/bin/labwc /usr/bin/bootc 2>/dev/null | awk '/=> not found/ {print $1}' | sort -u)
             [ -z "$MISSING" ] && break
             for lib in $MISSING; do
               base="${lib%%.so*}.so"
@@ -116,9 +127,9 @@ jobs:
           done
           ldconfig -r ./rootfs
 
-          echo "=== Verifying labwc shared library resolution inside rootfs ==="
-          chroot ./rootfs /usr/bin/ldd /usr/bin/labwc
-          if chroot ./rootfs /usr/bin/ldd /usr/bin/labwc | grep -q "not found"; then
+          echo "=== Verifying labwc & bootc shared library resolution inside rootfs ==="
+          chroot ./rootfs /usr/bin/ldd /usr/bin/labwc /usr/bin/bootc
+          if chroot ./rootfs /usr/bin/ldd /usr/bin/labwc /usr/bin/bootc | grep -q "not found"; then
             echo "ERROR: Still missing shared libraries!"
             exit 1
           fi
