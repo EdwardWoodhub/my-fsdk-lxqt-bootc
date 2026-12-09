@@ -15,34 +15,36 @@ jobs:
       packages: read
 
     steps:
-      - name: Free runner disk space
+      - name: Free runner disk space & relax userns AppArmor restriction
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo mkdir -p /mnt/containers-storage /mnt/osbuild-tmp
+          df -h /mnt
 
       - name: Install QEMU & Podman tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf podman skopeo
 
-      - name: Pull target bootc OCI image into root podman storage
+      - name: Pull target bootc OCI image into /mnt/containers-storage
         env:
           IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login -u "${{ github.actor }}" --password-stdin ghcr.io
-          sudo podman pull "$IMAGE"
-          sudo ls -la /var/lib/containers/storage/overlay
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman --root /mnt/containers-storage login -u "${{ github.actor }}" --password-stdin ghcr.io
+          sudo podman --root /mnt/containers-storage pull "$IMAGE"
+          sudo ls -la /mnt/containers-storage/overlay
 
       - name: Convert OCI image to QCOW2 via bootc-image-builder
         env:
           IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
         run: |
-          mkdir -p output && sudo mkdir -p /mnt/osbuild-tmp
-          sudo podman run --rm --privileged \
+          mkdir -p output
+          sudo podman --root /mnt/containers-storage run --rm --privileged \
             --pull=newer \
             --security-opt label=type:unconfined_t \
             --security-opt apparmor=unconfined \
-            -v /var/lib/containers/storage:/var/lib/containers/storage:rshared \
+            -v /mnt/containers-storage:/var/lib/containers/storage \
             -v /mnt/osbuild-tmp:/var/tmp \
             -v "$(pwd)/output:/output" \
             ghcr.io/osbuild/bootc-image-builder:latest \
@@ -57,7 +59,6 @@ jobs:
           test -f "$QCOW2"
           cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/OVMF_VARS.fd
 
-          # 运行 QEMU 90 秒并捕获完整 UEFI + 引导器 + 内核串口输出
           timeout 90s qemu-system-x86_64 \
             -machine q35,accel=kvm:tcg \
             -cpu max \
