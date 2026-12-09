@@ -32,20 +32,29 @@ jobs:
           docker pull "${IMAGE_REF}"
 
           docker run --rm --entrypoint /bin/sh "${IMAGE_REF}" -c '
-            set -eu
+            export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            FAIL=0
 
             echo "=== 1. Systemd Check ==="
-            /usr/lib/systemd/systemd --version | head -n 2
+            /usr/lib/systemd/systemd --version | head -n 2 || FAIL=1
 
             echo "=== 2. labwc Binary & Shared Libs Check ==="
-            LABWC_BIN=$(command -v labwc)
-            echo "Found labwc: $LABWC_BIN"
-            if ldd "$LABWC_BIN" | grep -q "not found"; then
-              echo "ERROR: Missing shared libraries for labwc:"
-              ldd "$LABWC_BIN" | grep "not found"
-              exit 1
+            LABWC_BIN=$(command -v labwc 2>/dev/null || true)
+            if [ -z "$LABWC_BIN" ]; then
+              echo "ERROR: labwc not found in PATH ($PATH)"
+              echo "Searching filesystem for labwc / wlroots:"
+              find /usr -maxdepth 4 \( -name "*labwc*" -o -name "*wlroots*" \) 2>/dev/null || true
+              FAIL=1
+            else
+              echo "Found labwc: $LABWC_BIN"
+              if ldd "$LABWC_BIN" | grep -q "not found"; then
+                echo "ERROR: Missing shared libraries for labwc:"
+                ldd "$LABWC_BIN" | grep "not found"
+                FAIL=1
+              else
+                echo "labwc shared libraries: OK"
+              fi
             fi
-            echo "labwc shared libraries: OK"
 
             echo "=== 3. Kernel & Modules Layout (Diagnostic) ==="
             ls -la /boot 2>/dev/null || echo "/boot not found"
@@ -60,4 +69,6 @@ jobs:
                 echo "[MISSING] $bin"
               fi
             done
+
+            exit $FAIL
           '
