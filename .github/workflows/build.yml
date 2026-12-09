@@ -32,7 +32,7 @@ jobs:
             mesa-libEGL-devel mesa-libGLES-devel libinput-devel libxkbcommon-devel \
             pixman-devel systemd-devel glib2-devel hwdata-devel \
             libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
-            xorg-x11-server-Xwayland-devel libseat-devel libxml2-devel pango-devel cairo-devel \
+            xorg-x11-server-Xwayland-devel libseat-devel libdisplay-info-devel libliftoff-devel libxml2-devel pango-devel cairo-devel \
             python3-pip python3-dulwich buildah skopeo ca-certificates
           ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           python3 -m pip install --prefix=/usr --break-system-packages \
@@ -75,6 +75,8 @@ jobs:
           INNER
 
           # 4. 编译并安装 wlroots 0.18 与 labwc 到 rootfs (/usr)
+          REPO_DIR="$(pwd)"
+          export PKG_CONFIG_PATH="/tmp/pkg-out/usr/lib/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig"
           mkdir -p /tmp/src-build && cd /tmp/src-build
 
           git clone --depth 1 --branch 0.18.2 https://gitlab.freedesktop.org/wlroots/wlroots.git
@@ -88,14 +90,13 @@ jobs:
           ninja -C libsfdo/build
           DESTDIR=/tmp/pkg-out ninja -C libsfdo/build install
 
-          export PKG_CONFIG_PATH="/tmp/pkg-out/usr/lib/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig"
           git clone --depth 1 --branch 0.8.3 https://github.com/labwc/labwc.git
           meson setup labwc/build labwc --prefix=/usr --libdir=/usr/lib -Dxwayland=enabled
           ninja -C labwc/build
           DESTDIR=/tmp/pkg-out ninja -C labwc/build install
 
-          cp -a /tmp/pkg-out/usr/* "${OLDPWD}/rootfs/usr/"
-          cd "${OLDPWD}"
+          cp -a /tmp/pkg-out/usr/* "${REPO_DIR}/rootfs/usr/"
+          cd "${REPO_DIR}"
 
           # 5. 校验所有核心产物并打包 rootfs.tar
           echo "=== Verifying key artifacts in rootfs ==="
