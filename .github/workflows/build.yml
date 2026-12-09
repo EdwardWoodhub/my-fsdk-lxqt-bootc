@@ -129,6 +129,7 @@ jobs:
             done
             patchelf --set-interpreter /opt/fedora-rt/lib64/ld-linux-x86-64.so.2                      --set-rpath /opt/fedora-rt/lib64 "$bin"
           done
+          ldconfig -n ./rootfs/opt/fedora-rt/lib64
 
           cat << 'INNER' > ./rootfs/etc/xdg/labwc/autostart
           lxqt-panel &
