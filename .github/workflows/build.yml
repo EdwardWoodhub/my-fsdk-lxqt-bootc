@@ -42,6 +42,8 @@ jobs:
           bst artifact checkout image/rootfs.bst --tar ./rootfs.tar
           echo "=== labwc/wlroots in rootfs.tar ==="
           tar -tf ./rootfs.tar | grep -iE "labwc|wlroots" || echo "NONE FOUND IN TAR" 
+          echo "=== raw deps-labwc build log in CI ==="
+          find "${XDG_CACHE_HOME:-$HOME/.cache}/buildstream/logs" -path "*deps-labwc*" -name "*build*" -exec cat {} + || true
 
       - name: Package as bootc OCI image & Push to GHCR
         run: |
