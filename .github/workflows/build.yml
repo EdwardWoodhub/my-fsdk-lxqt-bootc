@@ -1,0 +1,39 @@
+name: Build my-fsdk-lxqt-bootc OCI Image
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare runner environment
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Install BuildStream 2 & Buildbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bubblewrap buildbox fuse3 python3-pip skopeo ca-certificates
+          pip install --break-system-packages BuildStream buildstream-plugins
+
+      - name: Build OCI image
+        run: |
+          bst build image/oci-bootc.bst
+          bst artifact checkout image/oci-bootc.bst --directory ./oci-output
+
+      - name: Push to GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
+          skopeo copy oci:./oci-output docker://ghcr.io/${{ github.repository }}:latest
