@@ -47,6 +47,7 @@ jobs:
 
               # 1. 冒烟验证沙箱 /buildstream-install 能否完整回传进 CAS 并检出
               bst build system/rootfs-config.bst
+              cat /tmp/bst-cache/buildstream/logs/my-fsdk-lxqt-bootc/system-rootfs-config/*-build.*.log || true
               rm -rf ./test_cfg && bst artifact checkout system/rootfs-config.bst --directory ./test_cfg
               ls -la ./test_cfg/usr/lib/os-release ./test_cfg/etc/xdg/labwc/autostart
 
