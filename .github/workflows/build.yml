@@ -22,47 +22,89 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install BuildStream 2, Buildbox & Buildah
+      - name: Install BuildStream 2, Buildbox & Build tools
         run: |
           dnf install -y --setopt=install_weak_deps=False \
             buildstream buildstream-plugins buildbox buildbox-casd buildbox-fuse \
-            buildbox-run-bubblewrap bubblewrap fuse3 git shadow-utils \
+            buildbox-run-bubblewrap bubblewrap fuse3 git \
+            meson ninja-build gcc gcc-c++ pkgconf-pkg-config cmake \
+            wayland-devel wayland-protocols-devel libdrm-devel mesa-libgbm-devel \
+            mesa-libEGL-devel mesa-libGLES-devel libinput-devel libxkbcommon-devel \
+            pixman-devel systemd-devel glib2-devel hwdata-devel \
+            libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
+            xorg-x11-server-Xwayland-devel libseat-devel libxml2-devel pango-devel cairo-devel \
             python3-pip python3-dulwich buildah skopeo ca-certificates
           ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
-          useradd -u 1000 -m builder || true
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
 
-      - name: Build rootfs with BuildStream
+      - name: Build base rootfs with BuildStream & overlay custom Wayland/bootc components
+        env:
+          XDG_CACHE_HOME: /tmp/bst-cache
         run: |
           mkdir -p /tmp/bst-cache
           mount -t tmpfs -o size=24G tmpfs /tmp/bst-cache
-          chown -R 1000:1000 /tmp/bst-cache "$(pwd)"
 
-          # 以 uid=1000 (builder) 运行 bst，与沙箱内 tomjon (uid=1000) 属主对齐
-          su - builder -c "
-            set -euxo pipefail
-            export XDG_CACHE_HOME=/tmp/bst-cache
-            cd '$(pwd)'
+          # 1. 使用 BuildStream 组合 freedesktop-sdk 核心底座 (systemd, NetworkManager, PipeWire, Flatpak, Xwayland, Linux kernel)
+          bst build image/rootfs.bst
+          rm -rf ./rootfs && bst artifact checkout image/rootfs.bst --directory ./rootfs
 
-            bst build system/rootfs-config.bst
-            rm -rf ./test_cfg && bst artifact checkout --deps none system/rootfs-config.bst --directory ./test_cfg
-            echo '=== Checked out files in ./test_cfg ==='
-            find ./test_cfg -maxdepth 5
-            ls -la ./test_cfg/usr/lib/os-release ./test_cfg/etc/xdg/labwc/autostart
-
-            bst build image/rootfs.bst
-            rm -rf ./rootfs && bst artifact checkout image/rootfs.bst --directory ./rootfs
-          "
-
+          # 2. 整理 bootc 内核目录结构 (/usr/lib/modules/<kver>/vmlinuz)
+          KVER=$(ls ./rootfs/usr/lib/modules | head -n 1)
+          mkdir -p "./rootfs/usr/lib/modules/${KVER}"
+          if [ -f ./rootfs/boot/vmlinuz ]; then
+            cp -a ./rootfs/boot/vmlinuz "./rootfs/usr/lib/modules/${KVER}/vmlinuz"
+          elif ls ./rootfs/boot/vmlinuz-* >/dev/null 2>&1; then
+            cp -a ./rootfs/boot/vmlinuz-* "./rootfs/usr/lib/modules/${KVER}/vmlinuz"
+          fi
           rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
-          tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
 
+          # 3. 写入 os-release 与 labwc 自动启动配置
+          mkdir -p ./rootfs/usr/lib ./rootfs/etc/xdg/labwc
+          cat << 'INNER' > ./rootfs/usr/lib/os-release
+          NAME="my-fsdk-lxqt-bootc"
+          ID=my-fsdk-lxqt-bootc
+          PRETTY_NAME="Freedesktop SDK LXQt + labwc (bootc)"
+          HOME_URL="https://github.com/EdwardWoodhub/my-fsdk-lxqt-bootc"
+          INNER
+
+          cat << 'INNER' > ./rootfs/etc/xdg/labwc/autostart
+          lxqt-panel &
+          pcmanfm-qt --desktop --profile=lxqt &
+          lxqt-notificationd &
+          INNER
+
+          # 4. 编译并安装 wlroots 0.18 与 labwc 到 rootfs (/usr)
+          mkdir -p /tmp/src-build && cd /tmp/src-build
+
+          git clone --depth 1 --branch 0.18.2 https://gitlab.freedesktop.org/wlroots/wlroots.git
+          meson setup wlroots/build wlroots --prefix=/usr --libdir=/usr/lib \
+            -Dexamples=false -Dwerror=false -Dxwayland=enabled -Dbackends=drm,libinput
+          ninja -C wlroots/build
+          DESTDIR=/tmp/pkg-out ninja -C wlroots/build install
+
+          git clone --depth 1 --branch v0.1.0 https://gitlab.freedesktop.org/vyivel/libsfdo.git
+          meson setup libsfdo/build libsfdo --prefix=/usr --libdir=/usr/lib -Dexamples=false -Dtests=false
+          ninja -C libsfdo/build
+          DESTDIR=/tmp/pkg-out ninja -C libsfdo/build install
+
+          export PKG_CONFIG_PATH="/tmp/pkg-out/usr/lib/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig"
+          git clone --depth 1 --branch 0.8.3 https://github.com/labwc/labwc.git
+          meson setup labwc/build labwc --prefix=/usr --libdir=/usr/lib -Dxwayland=enabled
+          ninja -C labwc/build
+          DESTDIR=/tmp/pkg-out ninja -C labwc/build install
+
+          cp -a /tmp/pkg-out/usr/* "${OLDPWD}/rootfs/usr/"
+          cd "${OLDPWD}"
+
+          # 5. 校验所有核心产物并打包 rootfs.tar
           echo "=== Verifying key artifacts in rootfs ==="
-          ls -la ./rootfs/usr/bin/labwc ./rootfs/usr/lib/libwlroots-0.18.so ./rootfs/usr/lib/modules/*/vmlinuz
+          ls -la ./rootfs/usr/bin/labwc ./rootfs/usr/lib/libwlroots-0.18.so ./rootfs/usr/lib/modules/*/vmlinuz ./rootfs/usr/lib/os-release
           test -f ./rootfs/usr/bin/labwc
           test -f ./rootfs/usr/lib/libwlroots-0.18.so
           ls ./rootfs/usr/lib/modules/*/vmlinuz >/dev/null 2>&1
+
+          tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
 
       - name: Package as bootc OCI image & Push to GHCR
         run: |
