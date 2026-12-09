@@ -15,7 +15,7 @@ jobs:
       packages: read
 
     steps:
-      - name: Free runner disk space & prepare storage mount
+      - name: Free runner disk space & prepare VFS container storage
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
@@ -29,26 +29,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf podman skopeo
 
-      - name: Pull target bootc OCI image
+      - name: Pull target bootc OCI image with VFS driver
         env:
           IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login -u "${{ github.actor }}" --password-stdin ghcr.io
-          sudo podman pull "$IMAGE"
-          sudo ls -la /var/lib/containers/storage/overlay
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman --storage-driver=vfs login -u "${{ github.actor }}" --password-stdin ghcr.io
+          sudo podman --storage-driver=vfs pull "$IMAGE"
 
       - name: Convert OCI image to QCOW2 via bootc-image-builder
         env:
           IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
         run: |
           mkdir -p output
-          sudo podman run --rm --privileged \
+          sudo podman --storage-driver=vfs run --rm --privileged \
             --pull=newer \
-            --cap-add=SYS_ADMIN \
-            --security-opt label=type:unconfined_t \
+            --security-opt label=disable \
             --security-opt apparmor=unconfined \
             --security-opt seccomp=unconfined \
-            -v /var/lib/containers/storage:/var/lib/containers/storage:rshared \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
             -v /mnt/osbuild-tmp:/var/tmp \
             -v "$(pwd)/output:/output" \
             ghcr.io/osbuild/bootc-image-builder:latest \
