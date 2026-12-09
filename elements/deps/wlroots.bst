@@ -42,9 +42,3 @@ sources:
   track: "0.18.*"
   ref: f0ae9dffdba6246e0d36b36ddd46df0520af8125
 
-config:
-  install-commands:
-    (>):
-    - |
-      echo "=== Installed files in %{install-root} ==="
-      find "%{install-root}" -maxdepth 4

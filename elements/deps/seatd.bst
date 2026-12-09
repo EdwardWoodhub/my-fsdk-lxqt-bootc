@@ -13,6 +13,7 @@ variables:
     -Dlibseat-builtin=disabled
     -Dserver=disabled
     -Dexamples=disabled
+    -Dman-pages=disabled
 
 public:
   bst:
@@ -23,6 +24,7 @@ public:
       - /usr/lib/*.a
       runtime:
       - /**
+
 sources:
 - kind: git_repo
   url: https://git.sr.ht/~kennylevinsen/seatd
