@@ -31,11 +31,19 @@ jobs:
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
 
       - name: Build rootfs with BuildStream
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.bst-cache
         run: |
+          mkdir -p "${XDG_CACHE_HOME}"
           bst build image/rootfs.bst
           bst artifact checkout image/rootfs.bst --directory ./rootfs
           rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
           tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
+          echo "=== Verifying key artifacts in rootfs ==="
+          ls -la ./rootfs/usr/bin/labwc ./rootfs/usr/lib/libwlroots-0.18.so ./rootfs/usr/lib/modules/*/vmlinuz
+          test -f ./rootfs/usr/bin/labwc
+          test -f ./rootfs/usr/lib/libwlroots-0.18.so
+          ls ./rootfs/usr/lib/modules/*/vmlinuz >/dev/null 2>&1
           echo "=== Inspecting individual element artifacts ==="
           for el in deps/wlroots.bst deps/labwc.bst system/bootc-kernel-layout.bst; do
             echo "--- $el ---"
