@@ -8,6 +8,9 @@ on:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    container:
+      image: fedora:44
+      options: --privileged
     permissions:
       contents: read
       packages: write
@@ -16,17 +19,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare runner environment
+      - name: Install BuildStream 2, Buildbox & Plugins
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-
-      - name: Install BuildStream 2 & Buildbox
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bubblewrap buildbox fuse3 python3-pip skopeo ca-certificates
-          pip install --break-system-packages BuildStream buildstream-plugins
+          dnf install -y --setopt=install_weak_deps=False \
+            buildstream buildstream-plugins buildbox bubblewrap fuse3 git \
+            python3-pip python3-dulwich skopeo ca-certificates
+          python3 -m pip install --prefix=/usr --break-system-packages \
+            buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
+          python3 -c "import importlib.metadata as m; print('community plugins:', m.version('buildstream-plugins-community'))"
 
       - name: Build OCI image
         run: |
