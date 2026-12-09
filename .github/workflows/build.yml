@@ -36,6 +36,19 @@ jobs:
           bst artifact checkout image/rootfs.bst --directory ./rootfs
           rm -f ./rootfs/boot/vmlinux ./rootfs/boot/vmlinuz ./rootfs/boot/System.map
           tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
+          echo "=== Inspecting individual element artifacts ==="
+          for el in deps/wlroots.bst deps/labwc.bst system/bootc-kernel-layout.bst; do
+            echo "--- $el ---"
+            rm -rf ./tmp_art
+            bst artifact checkout "$el" --directory ./tmp_art || true
+            find ./tmp_art -maxdepth 4 2>/dev/null || true
+          done
+          test -f ./rootfs/usr/bin/labwc
+          test -f ./rootfs/usr/lib/libwlroots-0.18.so
+          ls ./rootfs/usr/lib/modules/*/vmlinuz >/dev/null 2>&1
+          tar -tf ./rootfs.tar | grep -E "(\./)?usr/bin/labwc$"
+          tar -tf ./rootfs.tar | grep -E "(\./)?usr/lib/libwlroots-0.18.so$"
+          tar -tf ./rootfs.tar | grep -E "(\./)?usr/lib/modules/[^/]+/vmlinuz$"
           echo "=== Inspecting checked-out rootfs ==="
           bst --version
           bst show image/rootfs.bst --deps all --format "%{name} | %{state} | %{full-key}" | grep -E "labwc|wlroots|bootc-kernel-layout|image/rootfs" || true
