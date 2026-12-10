@@ -71,6 +71,7 @@ jobs:
             --generic-image \
             --bootloader none \
             --karg "console=ttyS0,115200" \
+            --karg "rd.break=pre-pivot" \
             --karg "rw" \
             /target
 
@@ -116,10 +117,8 @@ jobs:
                 sleep 2
                 printf '\n' >&3
                 sleep 1
-                printf 'mount | grep sysroot\n' >&3
-                printf 'ls -la /sysroot /sysroot/sbin/init /sysroot/lib64 /sysroot/usr/lib/systemd/systemd /sysroot/etc/os-release\n' >&3
-                printf '/sysroot/lib64/ld-linux-x86-64.so.2 --list /sysroot/usr/lib/systemd/systemd\n' >&3
-                printf 'switch_root /sysroot /sbin/init --version\n' >&3
+                printf 'ls -la /sysroot/sbin/init /sysroot/usr/bin/init /sysroot/usr/lib/systemd/systemd\n' >&3
+                printf '/sysroot/usr/bin/chroot /sysroot /usr/bin/init\n' >&3
                 sleep 5
                 break
               fi
