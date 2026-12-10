@@ -116,7 +116,7 @@ jobs:
                 sleep 2
                 printf '\n' >&3
                 sleep 2
-                printf 'systemctl status initrd-switch-root.service -l --no-pager\n' >&3
+                printf 'systemctl status ostree-prepare-root.service initrd-switch-root.service -l --no-pager; journalctl -b -p err --no-pager\n' >&3
                 printf 'ls -la /sysroot /sysroot/sbin/init /sysroot/lib64 /sysroot/etc/os-release /sysroot/usr/lib/systemd/systemd\n' >&3
                 printf 'chroot /sysroot /usr/lib/systemd/systemd --version\n' >&3
                 sleep 5
