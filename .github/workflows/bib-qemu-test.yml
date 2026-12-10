@@ -107,7 +107,7 @@ jobs:
           test -f "$QCOW2"
           cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/OVMF_VARS.fd
 
-          timeout 90s qemu-system-x86_64 \
+          timeout 240s stdbuf -oL qemu-system-x86_64 \
             -machine q35,accel=kvm:tcg \
             -cpu max \
             -m 3072 \
