@@ -166,14 +166,26 @@ jobs:
 
           subprocess.check_call(["ldconfig", "-n", rt_lib])
 
+          os.chmod("./rootfs/opt/fedora-rt", 0o755)
+          os.chmod(rt_lib, 0o755)
+
           for _, dst_bin in pairs:
               if os.path.isfile(dst_bin):
                   subprocess.check_call([
                       "patchelf",
+                      "--force-rpath",
                       "--set-interpreter", "/opt/fedora-rt/lib64/ld-linux-x86-64.so.2",
                       "--set-rpath", "/opt/fedora-rt/lib64",
                       dst_bin,
                   ])
+
+          for fn in os.listdir(rt_lib):
+              fp = os.path.join(rt_lib, fn)
+              if not os.path.islink(fp) and os.path.isfile(fp) and fn != "ld-linux-x86-64.so.2":
+                  subprocess.run(
+                      ["patchelf", "--force-rpath", "--set-rpath", "/opt/fedora-rt/lib64", fp],
+                      check=False,
+                  )
           print(f"Bundled {len(copied)} Fedora 44 runtime libraries into {rt_lib}")
           PYEOF
 
