@@ -106,6 +106,7 @@ jobs:
           QCOW2="output/qcow2/disk.qcow2"
           test -f "$QCOW2"
           cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/OVMF_VARS.fd
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
 
           rm -f /tmp/qemu-serial.log /tmp/qemu-in
           mkfifo /tmp/qemu-in
