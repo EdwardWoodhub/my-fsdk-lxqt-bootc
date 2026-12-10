@@ -90,9 +90,8 @@ jobs:
 
           # 确保 /sbin/init 存在并刷新 rootfs ld.so.cache，保证 switch_root 后原生 systemd 可直接启动
           mkdir -p ./rootfs/sbin
-          if [ ! -e ./rootfs/sbin/init ] && [ ! -L ./rootfs/sbin/init ]; then
-            ln -sf /usr/lib/systemd/systemd ./rootfs/sbin/init
-          fi
+          rm -f ./rootfs/sbin/init
+          ln -sf /usr/lib/systemd/systemd ./rootfs/sbin/init
           ldconfig -r ./rootfs || true
 
           # 补齐 /etc/passwd、/etc/group 与 /root，确保 uid=0 (root) 及系统组可解析
@@ -298,7 +297,8 @@ jobs:
           chroot ./rootfs /usr/bin/conmon --version
           chroot ./rootfs /usr/bin/skopeo --version
           chroot ./rootfs /usr/bin/bootupctl --version
-          chroot ./rootfs /sbin/init --version
+          ls -la ./rootfs/sbin/init
+          chroot ./rootfs /usr/lib/systemd/systemd --version
           ls -la ./rootfs/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI
           ls -la ./rootfs/usr/bin/bootctl ./rootfs/usr/lib/systemd/boot/efi/ || true
           umount ./rootfs/proc
