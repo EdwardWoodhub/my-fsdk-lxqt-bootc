@@ -129,9 +129,10 @@ jobs:
           # 为 Fedora 44 编译的 bootc / podman / crun / conmon 建立独立 /opt/fedora-rt 运行库，避免 glibc 2.43 冲突
           mkdir -p ./rootfs/opt/fedora-rt/lib64 ./rootfs/usr/libexec/podman ./rootfs/etc/containers
           cp -a /lib64/ld-linux-x86-64.so.2 ./rootfs/opt/fedora-rt/lib64/
-          cp -a /usr/bin/bootc ./rootfs/usr/bin/bootc
-          cp -a /usr/bin/podman ./rootfs/usr/bin/podman
-          cp -a /usr/bin/crun ./rootfs/usr/bin/crun
+          cp -aL /usr/bin/bootc ./rootfs/usr/bin/bootc
+          cp -aL /usr/bin/podman ./rootfs/usr/bin/podman
+          cp -aL /usr/bin/crun ./rootfs/usr/bin/crun
+          cp -aL /usr/bin/conmon ./rootfs/usr/bin/conmon
           cp -a /usr/libexec/podman/* ./rootfs/usr/libexec/podman/ 2>/dev/null || true
           cp -a /etc/containers/* ./rootfs/etc/containers/ 2>/dev/null || true
           cp -a /usr/bin/composefs-info ./rootfs/usr/bin/composefs-info 2>/dev/null || true
@@ -148,10 +149,15 @@ jobs:
               if os.path.isfile(nss):
                   shutil.copy2(nss, os.path.join(rt_lib, os.path.basename(nss)))
 
+          if os.path.lexists("./rootfs/usr/libexec/podman/conmon"):
+              os.unlink("./rootfs/usr/libexec/podman/conmon")
+          os.symlink("/usr/bin/conmon", "./rootfs/usr/libexec/podman/conmon")
+
           pairs = [
               ("/usr/bin/bootc", "./rootfs/usr/bin/bootc"),
               ("/usr/bin/podman", "./rootfs/usr/bin/podman"),
               ("/usr/bin/crun", "./rootfs/usr/bin/crun"),
+              ("/usr/bin/conmon", "./rootfs/usr/bin/conmon"),
               ("/usr/bin/composefs-info", "./rootfs/usr/bin/composefs-info"),
               ("/usr/libexec/podman/conmon", "./rootfs/usr/libexec/podman/conmon"),
               ("/usr/libexec/podman/netavark", "./rootfs/usr/libexec/podman/netavark"),
@@ -254,7 +260,7 @@ jobs:
             echo "ERROR: Still missing shared libraries for labwc!"
             exit 1
           fi
-          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun; do
+          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/bin/conmon; do
             chroot ./rootfs /opt/fedora-rt/lib64/ld-linux-x86-64.so.2 --list "$b" | grep -q "not found" && exit 1
           done
           mount -t proc proc ./rootfs/proc
@@ -262,6 +268,7 @@ jobs:
           chroot ./rootfs /usr/bin/bootc --version
           chroot ./rootfs /usr/bin/podman --version
           chroot ./rootfs /usr/bin/crun --version
+          chroot ./rootfs /usr/bin/conmon --version
           umount ./rootfs/proc
           trap - EXIT
           chroot ./rootfs /usr/bin/lsinitrd --mod --kver "${KVER}" | head -n 20
