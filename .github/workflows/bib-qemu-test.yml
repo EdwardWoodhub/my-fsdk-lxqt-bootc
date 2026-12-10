@@ -71,6 +71,7 @@ jobs:
             --generic-image \
             --bootloader none \
             --karg "console=ttyS0,115200" \
+            --karg "rd.break=pre-pivot" \
             --karg "rw" \
             /target
 
@@ -112,13 +113,14 @@ jobs:
           (
             exec 3>/tmp/qemu-in
             for i in $(seq 1 240); do
-              if grep -q "Press Enter for system maintenance" /tmp/qemu-serial.log 2>/dev/null; then
+              if grep -qE "switch_root:/#|Press Enter for system maintenance" /tmp/qemu-serial.log 2>/dev/null; then
                 sleep 2
                 printf '\n' >&3
-                sleep 2
-                printf 'systemctl status ostree-prepare-root.service initrd-switch-root.service -l --no-pager; journalctl -b -p err --no-pager\n' >&3
-                printf 'ls -la /sysroot /sysroot/sbin/init /sysroot/lib64 /sysroot/etc/os-release /sysroot/usr/lib/systemd/systemd\n' >&3
-                printf 'chroot /sysroot /usr/lib/systemd/systemd --version\n' >&3
+                sleep 1
+                printf 'mount | grep sysroot\n' >&3
+                printf 'ls -la /sysroot /sysroot/sbin/init /sysroot/lib64 /sysroot/usr/lib/systemd/systemd /sysroot/etc/os-release\n' >&3
+                printf '/sysroot/lib64/ld-linux-x86-64.so.2 --list /sysroot/usr/lib/systemd/systemd\n' >&3
+                printf 'switch_root /sysroot /sbin/init --version\n' >&3
                 sleep 5
                 break
               fi
