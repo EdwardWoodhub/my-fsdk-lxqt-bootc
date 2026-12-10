@@ -80,14 +80,14 @@ jobs:
           lsinitrd "./rootfs/usr/lib/modules/${KVER}/initramfs.img" | grep -E "ostree-prepare-root|prepare-root.conf"
           rm -f "/lib/modules/${KVER}"
 
-          # 确保 /sbin/init 与 /lib64/ld-linux-x86-64.so.2 使用根内绝对路径软链，不受 /sbin 或 /lib64 自身层级影响
+          # 确保 /sbin/init 指向真实 systemd，并将真实动态链接器实体复制到 /lib64/ld-linux-x86-64.so.2 杜绝悬空软链
           mkdir -p ./rootfs/sbin ./rootfs/lib64
-          rm -f ./rootfs/sbin/init
+          rm -f ./rootfs/sbin/init ./rootfs/lib64/ld-linux-x86-64.so.2
           ln -sfn /usr/lib/systemd/systemd ./rootfs/sbin/init
-          LD_SO=$(cd ./rootfs && find usr/lib -name 'ld-linux-x86-64.so.2' -type f -o -type l 2>/dev/null | head -n 1)
-          if [ -n "$LD_SO" ]; then
-            ln -sfn "/${LD_SO}" ./rootfs/lib64/ld-linux-x86-64.so.2
-          fi
+          REAL_LDSO=$(find -L ./rootfs/usr/lib -name 'ld-linux-x86-64.so.2' -type f 2>/dev/null | head -n 1)
+          test -n "$REAL_LDSO"
+          cp -L "$REAL_LDSO" ./rootfs/lib64/ld-linux-x86-64.so.2
+          chmod 0755 ./rootfs/lib64/ld-linux-x86-64.so.2
           ls -la ./rootfs/sbin/init ./rootfs/lib64/ld-linux-x86-64.so.2
           ldconfig -r ./rootfs || true
 
