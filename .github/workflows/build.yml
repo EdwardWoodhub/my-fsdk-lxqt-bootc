@@ -77,23 +77,16 @@ jobs:
             --include "./rootfs/usr/lib/ostree/prepare-root.conf" "/usr/lib/ostree/prepare-root.conf" \
             --kver "${KVER}" --kmoddir "./rootfs/usr/lib/modules/${KVER}" \
             "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
-          # 将 initramfs 中的 systemd 259 替换为 rootfs 原生 systemd 257，确保 initrd 与 target 版本严格一致
-          mkdir -p /tmp/initrd-patch/usr/lib/systemd /tmp/initrd-patch/usr/lib/x86_64-linux-gnu/systemd /tmp/initrd-patch/usr/bin /tmp/initrd-patch/lib64
-          cp -a ./rootfs/usr/lib/systemd/systemd /tmp/initrd-patch/usr/lib/systemd/systemd
-          cp -a ./rootfs/usr/lib/systemd/systemd-journald /tmp/initrd-patch/usr/lib/systemd/
-          cp -a ./rootfs/usr/lib/systemd/systemd-udevd /tmp/initrd-patch/usr/lib/systemd/
-          cp -a ./rootfs/usr/bin/systemctl /tmp/initrd-patch/usr/bin/systemctl
-          cp -a ./rootfs/usr/lib/x86_64-linux-gnu/systemd/libsystemd-*.so* /tmp/initrd-patch/usr/lib/x86_64-linux-gnu/systemd/
-          ( cd /tmp/initrd-patch && find . | cpio -o -H newc --quiet | zstd -19 >> "$(pwd)/../../${GITHUB_WORKSPACE#*/}/rootfs/usr/lib/modules/${KVER}/initramfs.img" ) 2>/dev/null || \
-            ( cd /tmp/initrd-patch && find . | cpio -o -H newc --quiet | gzip -9 ) >> "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
-          rm -rf /tmp/initrd-patch
           lsinitrd "./rootfs/usr/lib/modules/${KVER}/initramfs.img" | grep -E "ostree-prepare-root|prepare-root.conf"
           rm -f "/lib/modules/${KVER}"
 
-          # 恢复标准 /usr/bin/init -> /usr/lib/systemd/systemd 软链（/sbin -> usr/bin 自动生效）
+          # 编译静态 C 启动器写入 /usr/bin/init（清除 SYSTEMD_IN_INITRD 环境变量并直接拉起 systemd 257 --system）
           mkdir -p ./rootfs/usr/bin ./rootfs/lib64
           rm -f ./rootfs/usr/bin/init ./rootfs/lib64/ld-linux-x86-64.so.2
-          ln -sfn /usr/lib/systemd/systemd ./rootfs/usr/bin/init
+          printf '#include <unistd.h>\nint main(void){char *a[]={"/usr/lib/systemd/systemd","--system",0};char *e[]={"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",0};execve(a[0],a,e);return 1;}\n' > /tmp/init_wrapper.c
+          gcc -static -O2 /tmp/init_wrapper.c -o ./rootfs/usr/bin/init
+          chmod 0755 ./rootfs/usr/bin/init
+          test -f ./rootfs/sbin/init && ! test -L ./rootfs/sbin/init
           REAL_LDSO=$(find -L ./rootfs/usr/lib -name 'ld-linux-x86-64.so.2' -type f 2>/dev/null | head -n 1)
           test -n "$REAL_LDSO"
           cp -L "$REAL_LDSO" ./rootfs/lib64/ld-linux-x86-64.so.2
