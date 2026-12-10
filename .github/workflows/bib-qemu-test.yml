@@ -69,9 +69,26 @@ jobs:
             bootc install to-filesystem \
             --source-imgref "containers-storage:${IMAGE}" \
             --generic-image \
+            --bootloader none \
             --karg "console=ttyS0,115200" \
             --karg "rw" \
             /target
+
+          # 安装 systemd-boot 到 ESP 并配置 loader.conf（ostree 已在 /mnt/target/boot/loader/entries/ 生成 BLS 启动项）
+          sudo mkdir -p /mnt/target/boot/efi/EFI/BOOT /mnt/target/boot/efi/EFI/systemd /mnt/target/boot/efi/loader
+          MNT_CTR=$(sudo podman create "$IMAGE")
+          sudo podman cp "$MNT_CTR:/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI" /mnt/target/boot/efi/EFI/BOOT/BOOTX64.EFI
+          sudo podman cp "$MNT_CTR:/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI" /mnt/target/boot/efi/EFI/systemd/systemd-bootx64.efi
+          sudo podman rm "$MNT_CTR"
+          printf 'default ostree-*
+timeout 2
+console-mode max
+editor no
+' | sudo tee /mnt/target/boot/efi/loader/loader.conf >/dev/null
+          if [ -d /mnt/target/boot/loader ]; then
+            sudo cp -a /mnt/target/boot/loader/* /mnt/target/boot/efi/loader/
+          fi
+          ls -laR /mnt/target/boot/efi /mnt/target/boot/loader
 
           sync
           sudo umount -R /mnt/target
