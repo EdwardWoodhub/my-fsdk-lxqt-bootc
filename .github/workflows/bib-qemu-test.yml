@@ -85,8 +85,12 @@ jobs:
             sudo cp -a /mnt/target/boot/loader/* /mnt/target/boot/efi/loader/
           fi
           if [ -d /mnt/target/boot/ostree ]; then
+            sudo mkdir -p /mnt/target/boot/efi/boot
             sudo cp -a /mnt/target/boot/ostree /mnt/target/boot/efi/ostree
+            sudo cp -a /mnt/target/boot/ostree /mnt/target/boot/efi/boot/ostree
           fi
+          echo "=== BLS Entry Content ==="
+          sudo cat /mnt/target/boot/efi/loader/entries/*.conf || true
           ls -laR /mnt/target/boot/efi /mnt/target/boot/loader
 
           sync
