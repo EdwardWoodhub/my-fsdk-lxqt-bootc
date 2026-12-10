@@ -88,6 +88,17 @@ jobs:
             "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
           rm -f "/lib/modules/${KVER}"
 
+          # 补齐 /etc/passwd、/etc/group 与 /root，确保 uid=0 (root) 及系统组可解析
+          mkdir -p ./rootfs/etc ./rootfs/root
+          chmod 0700 ./rootfs/root
+          touch ./rootfs/etc/passwd ./rootfs/etc/group
+          grep -q '^root:' ./rootfs/etc/passwd || echo 'root:x:0:0:root:/root:/bin/bash' >> ./rootfs/etc/passwd
+          grep -q '^nobody:' ./rootfs/etc/passwd || echo 'nobody:x:65534:65534:Nobody:/:/sbin/nologin' >> ./rootfs/etc/passwd
+          for grp in 'root:x:0:' 'adm:x:4:' 'tty:x:5:' 'disk:x:6:' 'wheel:x:10:' 'utmp:x:22:' 'systemd-journal:x:190:' 'nobody:x:65534:'; do
+            gname="${grp%%:*}"
+            grep -q "^${gname}:" ./rootfs/etc/group || echo "$grp" >> ./rootfs/etc/group
+          done
+
           # 3. 写入完整 os-release 与 labwc 自动启动配置
           mkdir -p ./rootfs/usr/lib ./rootfs/etc ./rootfs/etc/xdg/labwc
           cat << 'INNER' > ./rootfs/usr/lib/os-release
@@ -132,6 +143,10 @@ jobs:
           rt_lib = "./rootfs/opt/fedora-rt/lib64"
           os.makedirs(rt_lib, exist_ok=True)
           shutil.copy2("/lib64/ld-linux-x86-64.so.2", os.path.join(rt_lib, "ld-linux-x86-64.so.2"))
+          import glob
+          for nss in glob.glob("/usr/lib64/libnss_*.so*"):
+              if os.path.isfile(nss):
+                  shutil.copy2(nss, os.path.join(rt_lib, os.path.basename(nss)))
 
           pairs = [
               ("/usr/bin/bootc", "./rootfs/usr/bin/bootc"),
