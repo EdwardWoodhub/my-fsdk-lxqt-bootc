@@ -100,3 +100,4 @@ jobs:
 
           echo "=== Last 100 lines of QEMU serial console ==="
           tail -n 100 /tmp/qemu-serial.log
+# trigger run 1796893609
