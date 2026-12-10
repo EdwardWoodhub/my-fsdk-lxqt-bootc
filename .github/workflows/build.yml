@@ -34,7 +34,7 @@ jobs:
             pixman-devel systemd-devel glib2-devel hwdata-devel \
             libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
             xorg-x11-server-Xwayland-devel libseat-devel libdisplay-info-devel libliftoff-devel libxml2-devel pango-devel cairo-devel \
-            python3-pip python3-dulwich buildah skopeo ca-certificates bootc composefs podman crun patchelf dracut kmod cpio zstd gzip xz
+            python3-pip python3-dulwich buildah skopeo ca-certificates bootc bootupd composefs podman crun patchelf dracut kmod cpio zstd gzip xz
           ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
@@ -134,6 +134,19 @@ jobs:
           cp -aL /usr/bin/crun ./rootfs/usr/bin/crun
           cp -aL /usr/bin/conmon ./rootfs/usr/bin/conmon
           cp -aL /usr/bin/skopeo ./rootfs/usr/bin/skopeo
+          cp -aL /usr/bin/bootupd ./rootfs/usr/bin/bootupd
+          ln -sf bootupd ./rootfs/usr/bin/bootupctl
+
+          # 为 bootupd 准备 systemd-boot EFI 载荷目录
+          mkdir -p ./rootfs/usr/lib/bootupd/updates/EFI/BOOT ./rootfs/usr/lib/bootupd/updates/EFI/systemd
+          EFI_SRC=$(find ./rootfs/usr/lib/systemd/boot/efi -name 'systemd-bootx64.efi' -type f 2>/dev/null | head -n 1)
+          if [ -z "$EFI_SRC" ] && [ -f /usr/lib/systemd/boot/efi/systemd-bootx64.efi ]; then
+            EFI_SRC=/usr/lib/systemd/boot/efi/systemd-bootx64.efi
+          fi
+          if [ -n "$EFI_SRC" ]; then
+            cp -a "$EFI_SRC" ./rootfs/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI
+            cp -a "$EFI_SRC" ./rootfs/usr/lib/bootupd/updates/EFI/systemd/systemd-bootx64.efi
+          fi
           cp -a /usr/libexec/podman/* ./rootfs/usr/libexec/podman/ 2>/dev/null || true
           cp -a /etc/containers/* ./rootfs/etc/containers/ 2>/dev/null || true
           cp -a /usr/bin/composefs-info ./rootfs/usr/bin/composefs-info 2>/dev/null || true
@@ -160,6 +173,7 @@ jobs:
               ("/usr/bin/crun", "./rootfs/usr/bin/crun"),
               ("/usr/bin/conmon", "./rootfs/usr/bin/conmon"),
               ("/usr/bin/skopeo", "./rootfs/usr/bin/skopeo"),
+              ("/usr/bin/bootupd", "./rootfs/usr/bin/bootupd"),
               ("/usr/bin/composefs-info", "./rootfs/usr/bin/composefs-info"),
               ("/usr/libexec/podman/conmon", "./rootfs/usr/libexec/podman/conmon"),
               ("/usr/libexec/podman/netavark", "./rootfs/usr/libexec/podman/netavark"),
@@ -262,7 +276,7 @@ jobs:
             echo "ERROR: Still missing shared libraries for labwc!"
             exit 1
           fi
-          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/bin/conmon /usr/bin/skopeo; do
+          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/bin/conmon /usr/bin/skopeo /usr/bin/bootupd; do
             chroot ./rootfs /opt/fedora-rt/lib64/ld-linux-x86-64.so.2 --list "$b" | grep -q "not found" && exit 1
           done
           mount -t proc proc ./rootfs/proc
@@ -272,6 +286,8 @@ jobs:
           chroot ./rootfs /usr/bin/crun --version
           chroot ./rootfs /usr/bin/conmon --version
           chroot ./rootfs /usr/bin/skopeo --version
+          chroot ./rootfs /usr/bin/bootupd --version
+          ls -la ./rootfs/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI
           ls -la ./rootfs/usr/bin/bootctl ./rootfs/usr/lib/systemd/boot/efi/ || true
           umount ./rootfs/proc
           trap - EXIT
