@@ -80,20 +80,40 @@ jobs:
           lsinitrd "./rootfs/usr/lib/modules/${KVER}/initramfs.img" | grep -E "ostree-prepare-root|prepare-root.conf"
           rm -f "/lib/modules/${KVER}"
 
-          # 编译静态 C 启动器写入 /usr/bin/init（清除 SYSTEMD_IN_INITRD 环境变量并直接拉起 systemd 257 --system）
+          # 将原生 systemd 257 移至 systemd.real，并用静态 C 跳板接管 /usr/lib/systemd/systemd 与 /usr/bin/init
+          # 这样无论 switch_root 调用 /sbin/init 还是直接调用 /usr/lib/systemd/systemd，都会剥离不兼容的 --deserialize 参数
           mkdir -p ./rootfs/usr/bin ./rootfs/lib64
           rm -f ./rootfs/usr/bin/init ./rootfs/lib64/ld-linux-x86-64.so.2
-          printf '#include <unistd.h>\nint main(void){char *a[]={"/usr/lib/systemd/systemd","--system",0};char *e[]={"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",0};execve(a[0],a,e);return 1;}\n' > /tmp/init_wrapper.c
-          gcc -static -O2 /tmp/init_wrapper.c -o ./rootfs/usr/bin/init
-          chmod 0755 ./rootfs/usr/bin/init
-          test -f ./rootfs/sbin/init && ! test -L ./rootfs/sbin/init
+          if [ ! -f ./rootfs/usr/lib/systemd/systemd.real ]; then
+            mv ./rootfs/usr/lib/systemd/systemd ./rootfs/usr/lib/systemd/systemd.real
+          fi
+          cat << 'TRAMPOLINE' > /tmp/init_wrapper.c
+          #include <unistd.h>
+          #include <string.h>
+          int main(int argc, char **argv) {
+              const char *real = "/usr/lib/systemd/systemd.real";
+              char *clean_env[] = { "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", NULL };
+              if (argc > 1 && strcmp(argv[1], "--system") != 0 && strcmp(argv[1], "--switched-root") != 0) {
+                  argv[0] = (char *)real;
+                  execve(real, argv, clean_env);
+                  return 1;
+              }
+              char *sys_argv[] = { "/usr/lib/systemd/systemd", "--system", NULL };
+              execve(real, sys_argv, clean_env);
+              return 1;
+          }
+          TRAMPOLINE
+          sed -i 's/^          //' /tmp/init_wrapper.c
+          gcc -static -O2 /tmp/init_wrapper.c -o ./rootfs/usr/lib/systemd/systemd
+          chmod 0755 ./rootfs/usr/lib/systemd/systemd
+          ln -sfn /usr/lib/systemd/systemd ./rootfs/usr/bin/init
           REAL_LDSO=$(find -L ./rootfs/usr/lib -name 'ld-linux-x86-64.so.2' -type f 2>/dev/null | head -n 1)
           test -n "$REAL_LDSO"
           cp -L "$REAL_LDSO" ./rootfs/lib64/ld-linux-x86-64.so.2
           chmod 0755 ./rootfs/lib64/ld-linux-x86-64.so.2
           ls -la ./rootfs/sbin/init ./rootfs/lib64/ld-linux-x86-64.so.2
           # 直接用 patchelf 为原生 systemd 及其核心守护进程写入 RPATH，不依赖 /etc/ld.so.cache
-          for bin in ./rootfs/usr/lib/systemd/systemd ./rootfs/usr/lib/systemd/systemd-*; do
+          for bin in ./rootfs/usr/lib/systemd/systemd.real ./rootfs/usr/lib/systemd/systemd-*; do
             if [ -f "$bin" ] && [ ! -L "$bin" ] && head -c 4 "$bin" | grep -q $'\x7fELF'; then
               patchelf --set-rpath "/usr/lib/x86_64-linux-gnu/systemd:/usr/lib/x86_64-linux-gnu:/usr/lib64:/usr/lib" "$bin" || true
             fi
