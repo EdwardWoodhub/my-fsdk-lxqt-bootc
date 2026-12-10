@@ -89,7 +89,12 @@ jobs:
           cp -L "$REAL_LDSO" ./rootfs/lib64/ld-linux-x86-64.so.2
           chmod 0755 ./rootfs/lib64/ld-linux-x86-64.so.2
           ls -la ./rootfs/sbin/init ./rootfs/lib64/ld-linux-x86-64.so.2
-          ldconfig -r ./rootfs || true
+          mkdir -p ./rootfs/etc/ld.so.conf.d
+          printf '/usr/lib/x86_64-linux-gnu\n/usr/lib/x86_64-linux-gnu/systemd\n' > ./rootfs/etc/ld.so.conf.d/00-fsdk.conf
+          for so in ./rootfs/usr/lib/x86_64-linux-gnu/systemd/libsystemd-*.so*; do
+            [ -e "$so" ] && ln -sfn "systemd/$(basename "$so")" "./rootfs/usr/lib/x86_64-linux-gnu/$(basename "$so")"
+          done
+          ldconfig -r ./rootfs
 
           # 补齐 /etc/passwd、/etc/group 与 /root，确保 uid=0 (root) 及系统组可解析
           mkdir -p ./rootfs/etc ./rootfs/root
@@ -295,7 +300,7 @@ jobs:
           chroot ./rootfs /usr/bin/skopeo --version
           chroot ./rootfs /usr/bin/bootupctl --version
           ls -la ./rootfs/sbin/init
-          chroot ./rootfs /usr/lib/systemd/systemd --version
+          chroot ./rootfs /usr/bin/env -i /usr/lib/systemd/systemd --version
           ls -la ./rootfs/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI
           ls -la ./rootfs/usr/bin/bootctl ./rootfs/usr/lib/systemd/boot/efi/ || true
           umount ./rootfs/proc
