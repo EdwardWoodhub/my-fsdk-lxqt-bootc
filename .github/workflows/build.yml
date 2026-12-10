@@ -64,10 +64,10 @@ jobs:
           mkdir -p ./rootfs/usr/lib/ostree
           cat << 'INNER' > ./rootfs/usr/lib/ostree/prepare-root.conf
           [composefs]
-          enabled = no
+          enabled = maybe
 
           [root]
-          transient = true
+          transient = false
           INNER
 
           depmod -b ./rootfs "${KVER}"
