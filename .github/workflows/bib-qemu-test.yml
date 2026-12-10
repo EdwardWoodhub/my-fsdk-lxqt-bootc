@@ -71,6 +71,8 @@ jobs:
             --generic-image \
             --bootloader none \
             --karg "console=ttyS0,115200" \
+            --karg "selinux=0" \
+            --karg "systemd.log_level=debug" \
             --karg "rw" \
             /target
 
