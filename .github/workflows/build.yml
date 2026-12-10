@@ -34,7 +34,7 @@ jobs:
             pixman-devel systemd-devel glib2-devel hwdata-devel \
             libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
             xorg-x11-server-Xwayland-devel libseat-devel libdisplay-info-devel libliftoff-devel libxml2-devel pango-devel cairo-devel \
-            python3-pip python3-dulwich buildah skopeo ca-certificates ostree bootc bootupd composefs podman crun patchelf dracut kmod cpio zstd gzip xz
+            python3-pip python3-dulwich buildah skopeo ca-certificates ostree bootc bootupd composefs podman crun patchelf dracut kmod cpio zstd gzip xz glibc-static
           ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
@@ -83,8 +83,8 @@ jobs:
           # 编译静态 C 启动器写入 /usr/bin/init（因 /sbin -> usr/bin，/sbin/init 自动指向该实体文件，切勿再用 ln 覆盖）
           mkdir -p ./rootfs/usr/bin ./rootfs/lib64
           rm -f ./rootfs/usr/bin/init ./rootfs/lib64/ld-linux-x86-64.so.2
-          printf 'void _start(void){const char *p="/usr/lib/systemd/systemd";const char *a[]={p,"--system",0};const char *e[]={"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",0};__asm__ volatile("syscall"::"a"(59),"D"(p),"S"(a),"d"(e):"rcx","r11","memory");__asm__ volatile("syscall"::"a"(60),"D"(1));}\n' > /tmp/init_wrapper.c
-          gcc -nostdlib -static -O2 /tmp/init_wrapper.c -o ./rootfs/usr/bin/init
+          printf '#include <unistd.h>\nint main(void){char *a[]={"/usr/lib/systemd/systemd","--system",0};char *e[]={"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",0};execve(a[0],a,e);return 1;}\n' > /tmp/init_wrapper.c
+          gcc -static -O2 /tmp/init_wrapper.c -o ./rootfs/usr/bin/init
           chmod 0755 ./rootfs/usr/bin/init
           test -f ./rootfs/sbin/init && ! test -L ./rootfs/sbin/init
           REAL_LDSO=$(find -L ./rootfs/usr/lib -name 'ld-linux-x86-64.so.2' -type f 2>/dev/null | head -n 1)
