@@ -133,6 +133,7 @@ jobs:
             -m 3072 \
             -smp 2 \
             -nographic \
+            -monitor none \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=/tmp/OVMF_VARS.fd \
             -drive file="$QCOW2",if=virtio,format=qcow2 \
