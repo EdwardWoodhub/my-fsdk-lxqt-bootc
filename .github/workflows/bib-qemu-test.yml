@@ -107,6 +107,26 @@ jobs:
           test -f "$QCOW2"
           cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/OVMF_VARS.fd
 
+          rm -f /tmp/qemu-serial.log /tmp/qemu-in
+          mkfifo /tmp/qemu-in
+          (
+            exec 3>/tmp/qemu-in
+            for i in $(seq 1 240); do
+              if grep -q "Press Enter for system maintenance" /tmp/qemu-serial.log 2>/dev/null; then
+                sleep 2
+                printf '\n' >&3
+                sleep 2
+                printf 'systemctl status initrd-switch-root.service -l --no-pager\n' >&3
+                printf 'ls -la /sysroot /sysroot/sbin/init /sysroot/lib64 /sysroot/etc/os-release /sysroot/usr/lib/systemd/systemd\n' >&3
+                printf 'chroot /sysroot /usr/lib/systemd/systemd --version\n' >&3
+                sleep 5
+                break
+              fi
+              sleep 1
+            done
+          ) &
+          WATCH_PID=$!
+
           timeout 240s stdbuf -oL qemu-system-x86_64 \
             -machine q35,accel=kvm:tcg \
             -cpu max \
@@ -116,7 +136,8 @@ jobs:
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=/tmp/OVMF_VARS.fd \
             -drive file="$QCOW2",if=virtio,format=qcow2 \
-            -serial mon:stdio | tee /tmp/qemu-serial.log || true
+            -serial stdio < /tmp/qemu-in | tee /tmp/qemu-serial.log || true
+          kill $WATCH_PID 2>/dev/null || true
 
           echo "=== Last 100 lines of QEMU serial console ==="
           tail -n 100 /tmp/qemu-serial.log
