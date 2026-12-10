@@ -83,16 +83,14 @@ jobs:
           # 使用包装脚本作为 /sbin/init，避免 initrd(systemd 259) 与 rootfs(systemd 257) 跨版本 --deserialize 冲突
           mkdir -p ./rootfs/sbin ./rootfs/lib64
           rm -f ./rootfs/sbin/init ./rootfs/lib64/ld-linux-x86-64.so.2
-          cat << 'INITSH' > ./rootfs/sbin/init
-          #!/bin/sh
-          exec /usr/lib/systemd/systemd --system
-          INITSH
+          printf '#!/bin/sh\nexec /usr/lib/systemd/systemd --system\n' > ./rootfs/sbin/init
           chmod 0755 ./rootfs/sbin/init
           REAL_LDSO=$(find -L ./rootfs/usr/lib -name 'ld-linux-x86-64.so.2' -type f 2>/dev/null | head -n 1)
           test -n "$REAL_LDSO"
           cp -L "$REAL_LDSO" ./rootfs/lib64/ld-linux-x86-64.so.2
           chmod 0755 ./rootfs/lib64/ld-linux-x86-64.so.2
           ls -la ./rootfs/sbin/init ./rootfs/lib64/ld-linux-x86-64.so.2
+          head -n 2 ./rootfs/sbin/init
           # 直接用 patchelf 为原生 systemd 及其核心守护进程写入 RPATH，不依赖 /etc/ld.so.cache
           for bin in ./rootfs/usr/lib/systemd/systemd ./rootfs/usr/lib/systemd/systemd-*; do
             if [ -f "$bin" ] && [ ! -L "$bin" ] && head -c 4 "$bin" | grep -q $'\x7fELF'; then
