@@ -80,13 +80,13 @@ jobs:
           lsinitrd "./rootfs/usr/lib/modules/${KVER}/initramfs.img" | grep -E "ostree-prepare-root|prepare-root.conf"
           rm -f "/lib/modules/${KVER}"
 
-          # 编译静态 C 启动器作为 /usr/bin/init 与 /sbin/init，零动态库/解释器依赖直接拉起 systemd 257 --system
-          mkdir -p ./rootfs/sbin ./rootfs/usr/bin ./rootfs/lib64
-          rm -f ./rootfs/sbin/init ./rootfs/usr/bin/init ./rootfs/lib64/ld-linux-x86-64.so.2
-          printf 'void _start(void){const char *p="/usr/lib/systemd/systemd";const char *a[]={p,"--system",0};const char *e[]={"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",0};register long r10 __asm__("r10")=0;__asm__ volatile("syscall"::"a"(59),"D"(p),"S"(a),"d"(e),"r"(r10):"rcx","r11","memory");__asm__ volatile("syscall"::"a"(60),"D"(1));}\n' > /tmp/init_wrapper.c
+          # 编译静态 C 启动器写入 /usr/bin/init（因 /sbin -> usr/bin，/sbin/init 自动指向该实体文件，切勿再用 ln 覆盖）
+          mkdir -p ./rootfs/usr/bin ./rootfs/lib64
+          rm -f ./rootfs/usr/bin/init ./rootfs/lib64/ld-linux-x86-64.so.2
+          printf 'void _start(void){const char *p="/usr/lib/systemd/systemd";const char *a[]={p,"--system",0};const char *e[]={"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",0};__asm__ volatile("syscall"::"a"(59),"D"(p),"S"(a),"d"(e):"rcx","r11","memory");__asm__ volatile("syscall"::"a"(60),"D"(1));}\n' > /tmp/init_wrapper.c
           gcc -nostdlib -static -O2 /tmp/init_wrapper.c -o ./rootfs/usr/bin/init
           chmod 0755 ./rootfs/usr/bin/init
-          ln -sfn /usr/bin/init ./rootfs/sbin/init
+          test -f ./rootfs/sbin/init && ! test -L ./rootfs/sbin/init
           REAL_LDSO=$(find -L ./rootfs/usr/lib -name 'ld-linux-x86-64.so.2' -type f 2>/dev/null | head -n 1)
           test -n "$REAL_LDSO"
           cp -L "$REAL_LDSO" ./rootfs/lib64/ld-linux-x86-64.so.2
@@ -95,7 +95,7 @@ jobs:
           # 直接用 patchelf 为原生 systemd 及其核心守护进程写入 RPATH，不依赖 /etc/ld.so.cache
           for bin in ./rootfs/usr/lib/systemd/systemd ./rootfs/usr/lib/systemd/systemd-*; do
             if [ -f "$bin" ] && [ ! -L "$bin" ] && head -c 4 "$bin" | grep -q $'\x7fELF'; then
-              patchelf --force-rpath --set-rpath "/usr/lib/x86_64-linux-gnu/systemd:/usr/lib/x86_64-linux-gnu:/usr/lib64:/usr/lib" "$bin" || true
+              patchelf --set-rpath "/usr/lib/x86_64-linux-gnu/systemd:/usr/lib/x86_64-linux-gnu:/usr/lib64:/usr/lib" "$bin" || true
             fi
           done
           mkdir -p ./rootfs/etc/ld.so.conf.d ./rootfs/usr/etc/ld.so.conf.d
