@@ -34,7 +34,7 @@ jobs:
             pixman-devel systemd-devel glib2-devel hwdata-devel \
             libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
             xorg-x11-server-Xwayland-devel libseat-devel libdisplay-info-devel libliftoff-devel libxml2-devel pango-devel cairo-devel \
-            python3-pip python3-dulwich buildah skopeo ca-certificates bootc bootupd composefs podman crun patchelf dracut kmod cpio zstd gzip xz
+            python3-pip python3-dulwich buildah skopeo ca-certificates ostree bootc bootupd composefs podman crun patchelf dracut kmod cpio zstd gzip xz
           ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
@@ -70,22 +70,14 @@ jobs:
           transient = true
           INNER
 
-          # 确保 dracut 能在标准路径找到 freedesktop-sdk 的 ostree-prepare-root 与内核模块目录
-          PREP_BIN=$(find ./rootfs/usr -name ostree-prepare-root -type f 2>/dev/null | head -n 1)
-          if [ -n "$PREP_BIN" ] && [ ! -e /usr/lib/ostree/ostree-prepare-root ]; then
-            mkdir -p /usr/lib/ostree
-            cp -a "$PREP_BIN" /usr/lib/ostree/ostree-prepare-root
-          fi
-
           depmod -b ./rootfs "${KVER}"
           mkdir -p /lib/modules
           ln -sfn "$(pwd)/rootfs/usr/lib/modules/${KVER}" "/lib/modules/${KVER}"
-          DRACUT_EXTRA=""
-          if [ -d /usr/lib/dracut/modules.d/98ostree ] || [ -d /usr/lib/dracut/modules.d/95ostree ]; then
-            DRACUT_EXTRA="--add ostree"
-          fi
-          dracut --force --no-hostonly ${DRACUT_EXTRA} --kver "${KVER}" --kmoddir "./rootfs/usr/lib/modules/${KVER}" \
+          dracut --force --no-hostonly --add "ostree" \
+            --include "./rootfs/usr/lib/ostree/prepare-root.conf" "/usr/lib/ostree/prepare-root.conf" \
+            --kver "${KVER}" --kmoddir "./rootfs/usr/lib/modules/${KVER}" \
             "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
+          lsinitrd "./rootfs/usr/lib/modules/${KVER}/initramfs.img" | grep -E "ostree-prepare-root|prepare-root.conf"
           rm -f "/lib/modules/${KVER}"
 
           # 确保 /sbin/init 存在并刷新 rootfs ld.so.cache，保证 switch_root 后原生 systemd 可直接启动
