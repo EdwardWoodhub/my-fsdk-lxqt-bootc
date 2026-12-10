@@ -89,12 +89,17 @@ jobs:
           cp -L "$REAL_LDSO" ./rootfs/lib64/ld-linux-x86-64.so.2
           chmod 0755 ./rootfs/lib64/ld-linux-x86-64.so.2
           ls -la ./rootfs/sbin/init ./rootfs/lib64/ld-linux-x86-64.so.2
-          mkdir -p ./rootfs/etc/ld.so.conf.d
-          printf '/usr/lib/x86_64-linux-gnu\n/usr/lib/x86_64-linux-gnu/systemd\n' > ./rootfs/etc/ld.so.conf.d/00-fsdk.conf
-          for so in ./rootfs/usr/lib/x86_64-linux-gnu/systemd/libsystemd-*.so*; do
-            [ -e "$so" ] && ln -sfn "systemd/$(basename "$so")" "./rootfs/usr/lib/x86_64-linux-gnu/$(basename "$so")"
+          # 直接用 patchelf 为原生 systemd 及其核心守护进程写入 RPATH，不依赖 /etc/ld.so.cache
+          for bin in ./rootfs/usr/lib/systemd/systemd ./rootfs/usr/lib/systemd/systemd-*; do
+            if [ -f "$bin" ] && [ ! -L "$bin" ] && head -c 4 "$bin" | grep -q $'\x7fELF'; then
+              patchelf --force-rpath --set-rpath "/usr/lib/x86_64-linux-gnu/systemd:/usr/lib/x86_64-linux-gnu:/usr/lib64:/usr/lib" "$bin" || true
+            fi
           done
+          mkdir -p ./rootfs/etc/ld.so.conf.d ./rootfs/usr/etc/ld.so.conf.d
+          printf '/usr/lib/x86_64-linux-gnu\n/usr/lib/x86_64-linux-gnu/systemd\n' > ./rootfs/etc/ld.so.conf.d/00-fsdk.conf
+          cp -a ./rootfs/etc/ld.so.conf.d/00-fsdk.conf ./rootfs/usr/etc/ld.so.conf.d/00-fsdk.conf
           ldconfig -r ./rootfs
+          cp -a ./rootfs/etc/ld.so.cache ./rootfs/usr/etc/ld.so.cache || true
 
           # 补齐 /etc/passwd、/etc/group 与 /root，确保 uid=0 (root) 及系统组可解析
           mkdir -p ./rootfs/etc ./rootfs/root
