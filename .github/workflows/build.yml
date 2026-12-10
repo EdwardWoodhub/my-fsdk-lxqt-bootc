@@ -80,13 +80,13 @@ jobs:
           lsinitrd "./rootfs/usr/lib/modules/${KVER}/initramfs.img" | grep -E "ostree-prepare-root|prepare-root.conf"
           rm -f "/lib/modules/${KVER}"
 
-          # 确保 /sbin/init 与 /lib64/ld-linux-x86-64.so.2 均使用相对路径软链指向 rootfs 内部原生文件
+          # 确保 /sbin/init 与 /lib64/ld-linux-x86-64.so.2 使用根内绝对路径软链，不受 /sbin 或 /lib64 自身层级影响
           mkdir -p ./rootfs/sbin ./rootfs/lib64
           rm -f ./rootfs/sbin/init
-          ln -sf ../usr/lib/systemd/systemd ./rootfs/sbin/init
+          ln -sfn /usr/lib/systemd/systemd ./rootfs/sbin/init
           LD_SO=$(cd ./rootfs && find usr/lib -name 'ld-linux-x86-64.so.2' -type f -o -type l 2>/dev/null | head -n 1)
-          if [ -n "$LD_SO" ] && [ ! -e ./rootfs/lib64/ld-linux-x86-64.so.2 ]; then
-            ln -sf "../${LD_SO}" ./rootfs/lib64/ld-linux-x86-64.so.2
+          if [ -n "$LD_SO" ]; then
+            ln -sfn "/${LD_SO}" ./rootfs/lib64/ld-linux-x86-64.so.2
           fi
           ls -la ./rootfs/sbin/init ./rootfs/lib64/ld-linux-x86-64.so.2
           ldconfig -r ./rootfs || true
