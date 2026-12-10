@@ -239,9 +239,16 @@ jobs:
             echo "ERROR: Still missing shared libraries for labwc!"
             exit 1
           fi
+          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun; do
+            chroot ./rootfs /opt/fedora-rt/lib64/ld-linux-x86-64.so.2 --list "$b" | grep -q "not found" && exit 1
+          done
+          mount -t proc proc ./rootfs/proc
+          trap 'umount ./rootfs/proc 2>/dev/null || true' EXIT
           chroot ./rootfs /usr/bin/bootc --version
           chroot ./rootfs /usr/bin/podman --version
           chroot ./rootfs /usr/bin/crun --version
+          umount ./rootfs/proc
+          trap - EXIT
           chroot ./rootfs /usr/bin/lsinitrd --mod --kver "${KVER}" | head -n 20
 
           # 6. 校验所有核心产物并打包 rootfs.tar
