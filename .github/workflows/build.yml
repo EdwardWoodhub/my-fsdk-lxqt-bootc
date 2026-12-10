@@ -134,8 +134,11 @@ jobs:
           cp -aL /usr/bin/crun ./rootfs/usr/bin/crun
           cp -aL /usr/bin/conmon ./rootfs/usr/bin/conmon
           cp -aL /usr/bin/skopeo ./rootfs/usr/bin/skopeo
-          cp -aL /usr/bin/bootupd ./rootfs/usr/bin/bootupd
-          ln -sf bootupd ./rootfs/usr/bin/bootupctl
+          cp -aL /usr/bin/bootupctl ./rootfs/usr/bin/bootupctl
+          ln -sf bootupctl ./rootfs/usr/bin/bootupd
+          if [ -e /usr/libexec/bootupd ]; then
+            cp -aL /usr/libexec/bootupd ./rootfs/usr/libexec/bootupd
+          fi
 
           # 为 bootupd 准备 systemd-boot EFI 载荷目录
           mkdir -p ./rootfs/usr/lib/bootupd/updates/EFI/BOOT ./rootfs/usr/lib/bootupd/updates/EFI/systemd
@@ -173,7 +176,8 @@ jobs:
               ("/usr/bin/crun", "./rootfs/usr/bin/crun"),
               ("/usr/bin/conmon", "./rootfs/usr/bin/conmon"),
               ("/usr/bin/skopeo", "./rootfs/usr/bin/skopeo"),
-              ("/usr/bin/bootupd", "./rootfs/usr/bin/bootupd"),
+              ("/usr/bin/bootupctl", "./rootfs/usr/bin/bootupctl"),
+              ("/usr/libexec/bootupd", "./rootfs/usr/libexec/bootupd"),
               ("/usr/bin/composefs-info", "./rootfs/usr/bin/composefs-info"),
               ("/usr/libexec/podman/conmon", "./rootfs/usr/libexec/podman/conmon"),
               ("/usr/libexec/podman/netavark", "./rootfs/usr/libexec/podman/netavark"),
@@ -276,7 +280,7 @@ jobs:
             echo "ERROR: Still missing shared libraries for labwc!"
             exit 1
           fi
-          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/bin/conmon /usr/bin/skopeo /usr/bin/bootupd; do
+          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/bin/conmon /usr/bin/skopeo /usr/bin/bootupctl; do
             chroot ./rootfs /opt/fedora-rt/lib64/ld-linux-x86-64.so.2 --list "$b" | grep -q "not found" && exit 1
           done
           mount -t proc proc ./rootfs/proc
@@ -286,7 +290,7 @@ jobs:
           chroot ./rootfs /usr/bin/crun --version
           chroot ./rootfs /usr/bin/conmon --version
           chroot ./rootfs /usr/bin/skopeo --version
-          chroot ./rootfs /usr/bin/bootupd --version
+          chroot ./rootfs /usr/bin/bootupctl --version
           ls -la ./rootfs/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI
           ls -la ./rootfs/usr/bin/bootctl ./rootfs/usr/lib/systemd/boot/efi/ || true
           umount ./rootfs/proc
