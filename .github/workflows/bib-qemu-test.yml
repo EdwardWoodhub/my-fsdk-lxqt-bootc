@@ -84,6 +84,9 @@ jobs:
           if [ -d /mnt/target/boot/loader ]; then
             sudo cp -a /mnt/target/boot/loader/* /mnt/target/boot/efi/loader/
           fi
+          if [ -d /mnt/target/boot/ostree ]; then
+            sudo cp -a /mnt/target/boot/ostree /mnt/target/boot/efi/ostree
+          fi
           ls -laR /mnt/target/boot/efi /mnt/target/boot/loader
 
           sync
