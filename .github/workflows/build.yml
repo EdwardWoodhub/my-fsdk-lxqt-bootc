@@ -126,26 +126,60 @@ jobs:
           cp -a /usr/bin/composefs-info ./rootfs/usr/bin/composefs-info 2>/dev/null || true
           cp -a /usr/libexec/libostree* ./rootfs/usr/libexec/ 2>/dev/null || true
 
-          FEDORA_BINS="./rootfs/usr/bin/bootc ./rootfs/usr/bin/podman ./rootfs/usr/bin/crun"
-          [ -f ./rootfs/usr/bin/composefs-info ] && FEDORA_BINS="$FEDORA_BINS ./rootfs/usr/bin/composefs-info"
-          [ -f ./rootfs/usr/libexec/podman/conmon ] && FEDORA_BINS="$FEDORA_BINS ./rootfs/usr/libexec/podman/conmon"
-          [ -f ./rootfs/usr/libexec/podman/netavark ] && FEDORA_BINS="$FEDORA_BINS ./rootfs/usr/libexec/podman/netavark"
-          [ -f ./rootfs/usr/libexec/podman/aardvark-dns ] && FEDORA_BINS="$FEDORA_BINS ./rootfs/usr/libexec/podman/aardvark-dns"
+          python3 - << 'PYEOF'
+          import os, re, shutil, subprocess
 
-          # 先用宿主原生 ldd 按 SONAME 收集所有依赖库（包括传递依赖），再统一 patchelf
-          for bin in $FEDORA_BINS; do
-            ldd "$bin" 2>/dev/null | awk '/=> \// {print $1, $3}' | while read -r soname path; do
-              if [ -e "$path" ]; then
-                cp -anL "$path" "./rootfs/opt/fedora-rt/lib64/${soname}"
-              fi
-            done
-          done
-          ldconfig -n ./rootfs/opt/fedora-rt/lib64
+          rt_lib = "./rootfs/opt/fedora-rt/lib64"
+          os.makedirs(rt_lib, exist_ok=True)
+          shutil.copy2("/lib64/ld-linux-x86-64.so.2", os.path.join(rt_lib, "ld-linux-x86-64.so.2"))
 
-          for bin in $FEDORA_BINS; do
-            patchelf --set-interpreter /opt/fedora-rt/lib64/ld-linux-x86-64.so.2 \
-                     --set-rpath /opt/fedora-rt/lib64 "$bin"
-          done
+          pairs = [
+              ("/usr/bin/bootc", "./rootfs/usr/bin/bootc"),
+              ("/usr/bin/podman", "./rootfs/usr/bin/podman"),
+              ("/usr/bin/crun", "./rootfs/usr/bin/crun"),
+              ("/usr/bin/composefs-info", "./rootfs/usr/bin/composefs-info"),
+              ("/usr/libexec/podman/conmon", "./rootfs/usr/libexec/podman/conmon"),
+              ("/usr/libexec/podman/netavark", "./rootfs/usr/libexec/podman/netavark"),
+              ("/usr/libexec/podman/aardvark-dns", "./rootfs/usr/libexec/podman/aardvark-dns"),
+          ]
+
+          copied = set()
+          for host_bin, dst_bin in pairs:
+              if not os.path.isfile(host_bin):
+                  continue
+              out = subprocess.check_output(["ldd", host_bin], text=True)
+              for line in out.splitlines():
+                  m = re.search(r'(\S+)\s+=>\s+(/\S+)', line)
+                  if not m:
+                      continue
+                  soname, real_src = m.group(1), os.path.realpath(m.group(2))
+                  if not os.path.exists(real_src):
+                      continue
+                  real_name = os.path.basename(real_src)
+                  dst_real = os.path.join(rt_lib, real_name)
+                  if real_name not in copied:
+                      shutil.copy2(real_src, dst_real)
+                      copied.add(real_name)
+                  dst_soname = os.path.join(rt_lib, soname)
+                  if soname != real_name and not os.path.exists(dst_soname):
+                      os.symlink(real_name, dst_soname)
+
+          subprocess.check_call(["ldconfig", "-n", rt_lib])
+
+          for _, dst_bin in pairs:
+              if os.path.isfile(dst_bin):
+                  subprocess.check_call([
+                      "patchelf",
+                      "--set-interpreter", "/opt/fedora-rt/lib64/ld-linux-x86-64.so.2",
+                      "--set-rpath", "/opt/fedora-rt/lib64",
+                      dst_bin,
+                  ])
+          print(f"Bundled {len(copied)} Fedora 44 runtime libraries into {rt_lib}")
+          PYEOF
+
+          echo "=== Inspecting /opt/fedora-rt/lib64 and bootc ldd ==="
+          ls -la ./rootfs/opt/fedora-rt/lib64/libgpgme* || true
+          chroot ./rootfs /opt/fedora-rt/lib64/ld-linux-x86-64.so.2 --list /usr/bin/bootc
 
           # 4. 编译并安装 wlroots 0.18 与 labwc 到 rootfs (/usr)
           REPO_DIR="$(pwd)"
