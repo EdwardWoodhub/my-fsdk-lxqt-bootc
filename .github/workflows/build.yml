@@ -121,7 +121,7 @@ jobs:
             fi
           done
           mkdir -p ./rootfs/etc/ld.so.conf.d ./rootfs/usr/etc/ld.so.conf.d
-          printf '/usr/lib/x86_64-linux-gnu\n/usr/lib/x86_64-linux-gnu/systemd\n' > ./rootfs/etc/ld.so.conf.d/00-fsdk.conf
+          printf '/usr/lib\n/usr/lib64\n/usr/lib/x86_64-linux-gnu\n/usr/lib/x86_64-linux-gnu/systemd\n' > ./rootfs/etc/ld.so.conf.d/00-fsdk.conf
           cp -a ./rootfs/etc/ld.so.conf.d/00-fsdk.conf ./rootfs/usr/etc/ld.so.conf.d/00-fsdk.conf
           ldconfig -r ./rootfs
           cp -a ./rootfs/etc/ld.so.cache ./rootfs/usr/etc/ld.so.cache || true
@@ -262,6 +262,8 @@ jobs:
           Environment=HOME=/root
           Environment=USER=root
           Environment=XDG_RUNTIME_DIR=/run/user/0
+          Environment=LD_LIBRARY_PATH=/usr/lib:/usr/lib64:/usr/lib/x86_64-linux-gnu
+          Environment=WLR_BACKENDS=headless,libinput
           Environment=WLR_LIBINPUT_NO_DEVICES=1
           TTYPath=/dev/tty1
           StandardInput=tty
@@ -278,7 +280,10 @@ jobs:
           LABWCSVC
           sed -i 's/^          //' ./rootfs/etc/systemd/system/labwc.service
           ln -sf /etc/systemd/system/labwc.service ./rootfs/etc/systemd/system/graphical.target.wants/labwc.service
-          cp -a ./rootfs/etc/systemd/system/* ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
+          mkdir -p ./rootfs/usr/etc/systemd/system/multi-user.target.wants ./rootfs/usr/etc/systemd/system/graphical.target.wants
+          cp -af ./rootfs/etc/systemd/system/* ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
+          chroot ./rootfs /lib64/ld-linux-x86-64.so.2 --list /usr/bin/labwc | tee /tmp/labwc-ldd.txt
+          grep -q "not found" /tmp/labwc-ldd.txt && exit 1 || true
 
           # 配置 tty1 与 serial-getty@ttyS0 自动登录，并在 tty1 登录后自动拉起 labwc + LXQt
           mkdir -p ./rootfs/etc/systemd/system/getty@tty1.service.d ./rootfs/etc/systemd/system/serial-getty@ttyS0.service.d
