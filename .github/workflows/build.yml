@@ -151,6 +151,16 @@ jobs:
           INNER
           ln -sf ../usr/lib/os-release ./rootfs/etc/os-release
 
+          # 预置 machine-id / hostname / locale / vconsole 并屏蔽 systemd-firstboot，防止开机交互阻塞
+          mkdir -p ./rootfs/etc/systemd/system ./rootfs/usr/etc/systemd/system
+          : > ./rootfs/etc/machine-id
+          printf 'fsdk-lxqt-bootc\n' > ./rootfs/etc/hostname
+          printf 'LANG=C.UTF-8\n' > ./rootfs/etc/locale.conf
+          printf 'KEYMAP=us\n' > ./rootfs/etc/vconsole.conf
+          ln -sf /dev/null ./rootfs/etc/systemd/system/systemd-firstboot.service
+          cp -a ./rootfs/etc/hostname ./rootfs/etc/locale.conf ./rootfs/etc/vconsole.conf ./rootfs/usr/etc/
+          ln -sf /dev/null ./rootfs/usr/etc/systemd/system/systemd-firstboot.service
+
           cat << 'INNER' > ./rootfs/etc/xdg/labwc/autostart
           lxqt-panel &
           pcmanfm-qt --desktop --profile=lxqt &
