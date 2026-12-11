@@ -285,9 +285,7 @@ jobs:
           Environment=XDG_SEAT=seat0
           Environment=XDG_VTNR=1
           Environment=LD_LIBRARY_PATH=/usr/lib:/usr/lib64:/usr/lib/x86_64-linux-gnu
-          Environment=WLR_BACKENDS=headless
-          Environment=WLR_RENDERER=pixman
-          Environment=WLR_LIBINPUT_NO_DEVICES=1
+                    Environment=WLR_LIBINPUT_NO_DEVICES=1
           Environment=QT_QPA_PLATFORM=wayland
           Environment=QT_PLUGIN_PATH=/opt/fedora-rt/qt6/plugins
           Environment=XDG_CURRENT_DESKTOP=LXQt
@@ -297,7 +295,7 @@ jobs:
           StandardError=journal
           ExecStartPre=/bin/mkdir -p /run/user/0
           ExecStartPre=/bin/chmod 0700 /run/user/0
-          ExecStart=/usr/bin/labwc
+          ExecStart=/usr/bin/dbus-run-session /usr/bin/labwc
           Restart=on-failure
           RestartSec=2
 
