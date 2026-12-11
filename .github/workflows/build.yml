@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - ".github/workflows/smoke-test.yml"
       - ".github/workflows/bib-qemu-test.yml"
+      - ".github/workflows/build-vmdk-release.yml"
       - "**/*.md"
   workflow_dispatch:
 
