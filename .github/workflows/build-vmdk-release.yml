@@ -40,7 +40,7 @@ jobs:
         env:
           IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
         run: |
-          mkdir -p /mnt/out
+          sudo mkdir -p /mnt/out
           RAW_IMG="/mnt/fsdk-lxqt.raw"
           VMDK_IMG="/mnt/out/fsdk-lxqt-bootc.vmdk"
           sudo truncate -s 10G "$RAW_IMG"
