@@ -1,0 +1,7 @@
+NAME="my-fsdk-lxqt-bootc"
+ID=my-fsdk-lxqt-bootc
+ID_LIKE=freedesktop
+VERSION="26.08 (LXQt + labwc)"
+VERSION_ID="26.08"
+PRETTY_NAME="Freedesktop SDK LXQt + labwc (bootc)"
+HOME_URL="https://github.com/EdwardWoodhub/my-fsdk-lxqt-bootc"

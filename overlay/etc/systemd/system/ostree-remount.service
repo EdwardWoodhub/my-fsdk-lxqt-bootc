@@ -1,0 +1,20 @@
+[Unit]
+Description=OSTree Remount OS/ Bind Mounts
+Documentation=man:ostree(1)
+DefaultDependencies=no
+ConditionKernelCommandLine=ostree
+OnFailure=emergency.target
+Conflicts=umount.target
+After=-.mount var.mount
+After=systemd-remount-fs.service
+Before=local-fs.target umount.target
+Before=systemd-random-seed.service systemd-machine-id-commit.service
+Before=systemd-journal-flush.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/ostree/ostree-remount
+
+[Install]
+WantedBy=local-fs.target

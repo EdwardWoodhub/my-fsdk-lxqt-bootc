@@ -1,0 +1,13 @@
+[Unit]
+Description=Service for virtual machines hosted on VMware
+Documentation=http://github.com/vmware/open-vm-tools
+ConditionVirtualization=vmware
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/vmtoolsd
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

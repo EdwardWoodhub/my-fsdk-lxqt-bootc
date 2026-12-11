@@ -1,0 +1,5 @@
+export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR}/bus"
+/usr/bin/dbus-daemon --session --fork --address="${DBUS_SESSION_BUS_ADDRESS}" || true
+lxqt-panel &
+pcmanfm-qt --desktop --profile=lxqt &
+lxqt-notificationd &

@@ -1,0 +1,17 @@
+[Unit]
+Description=User Login Management
+After=dbus.service ostree-remount.service systemd-user-sessions.service
+Requires=dbus.service
+Wants=ostree-remount.service
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.login1
+ExecStart=/usr/lib/systemd/systemd-logind
+Restart=always
+RestartSec=1
+RuntimeDirectory=systemd/sessions systemd/seats systemd/users systemd/inhibit systemd/shutdown
+RuntimeDirectoryPreserve=yes
+
+[Install]
+WantedBy=multi-user.target
