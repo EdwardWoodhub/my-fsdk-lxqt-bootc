@@ -127,7 +127,8 @@ jobs:
           cp -a ./rootfs/etc/ld.so.cache ./rootfs/usr/etc/ld.so.cache || true
 
           # 补齐 /etc/passwd、/etc/group 与 /root，确保 uid=0 (root) 及系统组可解析
-          mkdir -p ./rootfs/etc ./rootfs/root
+          mkdir -p ./rootfs/sys ./rootfs/proc ./rootfs/dev ./rootfs/run ./rootfs/tmp ./rootfs/mnt ./rootfs/media ./rootfs/etc ./rootfs/root
+          chmod 1777 ./rootfs/tmp
           chmod 0700 ./rootfs/root
           touch ./rootfs/etc/passwd ./rootfs/etc/group
           grep -q '^root:' ./rootfs/etc/passwd || echo 'root:x:0:0:root:/root:/bin/bash' >> ./rootfs/etc/passwd
