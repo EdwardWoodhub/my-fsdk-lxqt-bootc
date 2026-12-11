@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/upgrade-smoke-test.yml"
   workflow_run:
-    workflows: ["Build my-fsdk-lxqt-bootc OCI Image"]
+    workflows: ["Smoke Test OCI Image"]
     types: [completed]
   workflow_dispatch:
 
