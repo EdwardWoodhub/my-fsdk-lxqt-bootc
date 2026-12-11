@@ -170,7 +170,7 @@ jobs:
           cp -a ./overlay/. ./rootfs/
           ln -sf ../usr/lib/os-release ./rootfs/etc/os-release
 
-          mkdir -p ./rootfs/sys ./rootfs/proc ./rootfs/dev ./rootfs/run ./rootfs/tmp ./rootfs/mnt ./rootfs/media ./rootfs/etc ./rootfs/var/roothome
+          mkdir -p ./rootfs/sys ./rootfs/proc ./rootfs/dev ./rootfs/run ./rootfs/tmp ./rootfs/mnt ./rootfs/media ./rootfs/efi ./rootfs/etc ./rootfs/var/roothome
           chmod 1777 ./rootfs/tmp
           chmod 0700 ./rootfs/var/roothome
           rm -rf ./rootfs/root && ln -sfn var/roothome ./rootfs/root

@@ -99,7 +99,7 @@ jobs:
           sudo losetup -d "$LOOP_DEV"
 
           # 4. 转换为 VMware streamOptimized 单文件压缩 VMDK
-          sudo qemu-img convert -f raw -O vmdk -o subformat=streamOptimized "$RAW_IMG" "$VMDK_IMG"
+          sudo qemu-img convert -f raw -O vmdk -o subformat=monolithicSparse -o subformat=streamOptimized "$RAW_IMG" "$VMDK_IMG"
           sudo rm -f "$RAW_IMG"
           sudo chown -R "$USER:$USER" /mnt/out
           qemu-img info "$VMDK_IMG"
