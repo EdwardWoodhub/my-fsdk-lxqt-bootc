@@ -199,17 +199,35 @@ jobs:
           DBUSCONF
             sed -i 's/^          //' ./rootfs/usr/share/dbus-1/system.conf
           fi
+          mkdir -p ./rootfs/etc/systemd/system/sockets.target.wants ./rootfs/usr/etc/systemd/system/sockets.target.wants
+          cat << 'DBUSSOCK' > ./rootfs/etc/systemd/system/dbus.socket
+          [Unit]
+          Description=D-Bus System Message Bus Socket
+          DefaultDependencies=no
+          Before=sockets.target
+
+          [Socket]
+          ListenStream=/run/dbus/system_bus_socket
+          Service=dbus.service
+
+          [Install]
+          WantedBy=sockets.target
+          DBUSSOCK
+          sed -i 's/^          //' ./rootfs/etc/systemd/system/dbus.socket
+          ln -sf /etc/systemd/system/dbus.socket ./rootfs/etc/systemd/system/sockets.target.wants/dbus.socket
+
           cat << 'DBUSSVC' > ./rootfs/etc/systemd/system/dbus.service
           [Unit]
           Description=D-Bus System Message Bus
           DefaultDependencies=no
-          After=systemd-tmpfiles-setup.service ostree-remount.service
+          Requires=dbus.socket
+          After=dbus.socket systemd-tmpfiles-setup.service ostree-remount.service
           Before=basic.target systemd-logind.service
 
           [Service]
           Type=simple
           RuntimeDirectory=dbus
-          ExecStart=/usr/bin/dbus-daemon --system --nofork --nopidfile --syslog-only
+          ExecStart=/usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
           ExecReload=/usr/bin/dbus-send --print-reply --system --type=method_call --dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig
 
           [Install]
@@ -217,6 +235,7 @@ jobs:
           DBUSSVC
           sed -i 's/^          //' ./rootfs/etc/systemd/system/dbus.service
           ln -sf /etc/systemd/system/dbus.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus.service
+          rm -rf ./rootfs/usr/lib/systemd/system/systemd-logind.service.d
 
           # 启用 ostree-remount 确保 /var 可写，并覆写 systemd-logind.service 去除只读根下触发 EROFS 的命名空间挂载隔离
           mkdir -p ./rootfs/etc/systemd/system/local-fs.target.wants
