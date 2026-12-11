@@ -1,0 +1,15 @@
+[Unit]
+Description=OpenSSH server daemon
+After=network.target systemd-tmpfiles-setup.service
+
+[Service]
+ExecStartPre=/bin/sh -c 'mkdir -p /var/empty/sshd /etc/ssh && chmod 0711 /var/empty/sshd'
+ExecStartPre=/bin/sh -c 'grep -q "^sshd:" /etc/passwd || echo "sshd:x:74:74:Privilege-separated SSH:/var/empty/sshd:/sbin/nologin" >> /etc/passwd'
+ExecStartPre=/bin/sh -c 'for t in rsa ecdsa ed25519; do [ -f /etc/ssh/ssh_host_${t}_key ] || ssh-keygen -t $t -f /etc/ssh/ssh_host_${t}_key -N ""; done'
+ExecStart=/usr/sbin/sshd -D -e -f /etc/ssh/sshd_config
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target
