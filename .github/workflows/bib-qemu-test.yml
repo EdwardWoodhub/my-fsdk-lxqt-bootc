@@ -22,8 +22,8 @@ jobs:
 
       - name: Install QEMU, Parted & Podman tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf podman parted dosfstools e2fsprogs
+          for n in 1 2 3; do sudo apt-get update && break || sleep 5; done
+          sudo apt-get install -y --fix-missing --no-install-recommends qemu-system-x86 qemu-utils ovmf podman parted dosfstools e2fsprogs
 
       - name: Pull target bootc OCI image
         env:
