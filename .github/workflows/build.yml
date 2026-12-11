@@ -174,15 +174,18 @@ jobs:
           cp -a ./rootfs/etc/pam.d/* ./rootfs/usr/etc/pam.d/
           cp -a ./rootfs/etc/passwd ./rootfs/etc/group ./rootfs/etc/shadow ./rootfs/usr/etc/
 
-          # 启用系统级 D-Bus 服务以支持 systemd-logind
-          mkdir -p ./rootfs/etc/systemd/system/multi-user.target.wants ./rootfs/etc/systemd/system/sockets.target.wants
-          if [ -f ./rootfs/usr/lib/systemd/system/dbus-broker.service ]; then
-            ln -sf /usr/lib/systemd/system/dbus-broker.service ./rootfs/etc/systemd/system/dbus.service
-            ln -sf /usr/lib/systemd/system/dbus-broker.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus-broker.service
-          elif [ -f ./rootfs/usr/lib/systemd/system/dbus.service ]; then
-            ln -sf /usr/lib/systemd/system/dbus.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus.service
+          # 启用系统级 D-Bus 服务与套接字以支持 systemd-logind
+          mkdir -p ./rootfs/etc/systemd/system/multi-user.target.wants ./rootfs/etc/systemd/system/sockets.target.wants ./rootfs/usr/etc/systemd/system/multi-user.target.wants ./rootfs/usr/etc/systemd/system/sockets.target.wants
+          for unit in dbus.service dbus-daemon.service dbus-broker.service; do
+            if [ -f "./rootfs/usr/lib/systemd/system/${unit}" ]; then
+              ln -sf "/usr/lib/systemd/system/${unit}" "./rootfs/etc/systemd/system/${unit}"
+              ln -sf "/usr/lib/systemd/system/${unit}" "./rootfs/etc/systemd/system/multi-user.target.wants/${unit}"
+            fi
+          done
+          if [ -f ./rootfs/usr/lib/systemd/system/dbus.socket ]; then
+            ln -sf /usr/lib/systemd/system/dbus.socket ./rootfs/etc/systemd/system/sockets.target.wants/dbus.socket
           fi
-          [ -f ./rootfs/usr/lib/systemd/system/dbus.socket ] && ln -sf /usr/lib/systemd/system/dbus.socket ./rootfs/etc/systemd/system/sockets.target.wants/dbus.socket
+          cp -a ./rootfs/etc/systemd/system/* ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
 
           # 配置 tty1 与 serial-getty@ttyS0 自动登录，并在 tty1 登录后自动拉起 labwc + LXQt
           mkdir -p ./rootfs/etc/systemd/system/getty@tty1.service.d ./rootfs/etc/systemd/system/serial-getty@ttyS0.service.d

@@ -119,7 +119,7 @@ jobs:
                 sleep 3
                 printf '\n' >&3
                 sleep 1
-                printf 'ls -la /usr/lib/systemd/system/*dbus*; systemctl status dbus systemd-logind --no-pager -l; pgrep -a labwc\n' >&3
+                printf 'systemctl is-active dbus systemd-logind; ps -ef | grep -E "dbus-daemon|systemd-logind|labwc|lxqt" | grep -v grep\n' >&3
                 sleep 4
                 break
               fi
