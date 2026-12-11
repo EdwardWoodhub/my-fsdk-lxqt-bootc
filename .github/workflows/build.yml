@@ -174,17 +174,51 @@ jobs:
           cp -a ./rootfs/etc/pam.d/* ./rootfs/usr/etc/pam.d/
           cp -a ./rootfs/etc/passwd ./rootfs/etc/group ./rootfs/etc/shadow ./rootfs/usr/etc/
 
-          # 启用系统级 D-Bus 服务与套接字以支持 systemd-logind
-          mkdir -p ./rootfs/etc/systemd/system/multi-user.target.wants ./rootfs/etc/systemd/system/sockets.target.wants ./rootfs/usr/etc/systemd/system/multi-user.target.wants ./rootfs/usr/etc/systemd/system/sockets.target.wants
-          for unit in dbus.service dbus-daemon.service dbus-broker.service; do
-            if [ -f "./rootfs/usr/lib/systemd/system/${unit}" ]; then
-              ln -sf "/usr/lib/systemd/system/${unit}" "./rootfs/etc/systemd/system/${unit}"
-              ln -sf "/usr/lib/systemd/system/${unit}" "./rootfs/etc/systemd/system/multi-user.target.wants/${unit}"
-            fi
-          done
-          if [ -f ./rootfs/usr/lib/systemd/system/dbus.socket ]; then
-            ln -sf /usr/lib/systemd/system/dbus.socket ./rootfs/etc/systemd/system/sockets.target.wants/dbus.socket
+          # 显式构建系统级 D-Bus 配置、tmpfiles 与 dbus.service，确保开机即启动并支持 systemd-logind
+          mkdir -p ./rootfs/etc/dbus-1/system.d ./rootfs/usr/share/dbus-1/system.d ./rootfs/usr/lib/tmpfiles.d ./rootfs/etc/systemd/system/multi-user.target.wants ./rootfs/usr/etc/systemd/system/multi-user.target.wants
+          printf 'd /run/dbus 0755 root root -\n' > ./rootfs/usr/lib/tmpfiles.d/dbus.conf
+          if [ ! -f ./rootfs/usr/share/dbus-1/system.conf ]; then
+            cat << 'DBUSCONF' > ./rootfs/usr/share/dbus-1/system.conf
+          <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+          <busconfig>
+            <type>system</type>
+            <user>messagebus</user>
+            <fork/>
+            <pidfile>/run/dbus/pid</pidfile>
+            <listen>unix:path=/run/dbus/system_bus_socket</listen>
+            <auth>EXTERNAL</auth>
+            <includedir>/usr/share/dbus-1/system.d</includedir>
+            <includedir>/etc/dbus-1/system.d</includedir>
+            <policy context="default">
+              <allow send_destination="*" eavesdrop="true"/>
+              <allow eavesdrop="true"/>
+              <allow own="*"/>
+              <allow user="*"/>
+            </policy>
+          </busconfig>
+          DBUSCONF
+            sed -i 's/^          //' ./rootfs/usr/share/dbus-1/system.conf
           fi
+          cat << 'DBUSSVC' > ./rootfs/etc/systemd/system/dbus.service
+          [Unit]
+          Description=D-Bus System Message Bus
+          DefaultDependencies=no
+          After=systemd-tmpfiles-setup.service
+          Before=basic.target systemd-logind.service
+
+          [Service]
+          Type=forking
+          PIDFile=/run/dbus/pid
+          RuntimeDirectory=dbus
+          ExecStart=/usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
+          Type=simple
+          ExecReload=/usr/bin/dbus-send --print-reply --system --type=method_call --dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig
+
+          [Install]
+          WantedBy=multi-user.target
+          DBUSSVC
+          sed -i 's/^          //' ./rootfs/etc/systemd/system/dbus.service
+          ln -sf /etc/systemd/system/dbus.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus.service
           cp -a ./rootfs/etc/systemd/system/* ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
 
           # 配置 tty1 与 serial-getty@ttyS0 自动登录，并在 tty1 登录后自动拉起 labwc + LXQt
