@@ -285,7 +285,7 @@ jobs:
           Environment=XDG_SEAT=seat0
           Environment=XDG_VTNR=1
           Environment=LD_LIBRARY_PATH=/usr/lib:/usr/lib64:/usr/lib/x86_64-linux-gnu
-                    Environment=WLR_BACKENDS=drm,libinput,headless
+                    Environment=WLR_BACKENDS=headless
           Environment=WLR_RENDERER=pixman
           Environment=WLR_LIBINPUT_NO_DEVICES=1
           Environment=QT_QPA_PLATFORM=wayland
@@ -322,7 +322,7 @@ jobs:
           fi
           cat << 'INNER' > ./rootfs/etc/xdg/labwc/autostart
           export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR}/bus"
-          /usr/bin/dbus-daemon --session --fork --address="${DBUS_SESSION_BUS_ADDRESS}"
+          /usr/bin/dbus-daemon --session --fork --address="${DBUS_SESSION_BUS_ADDRESS}" || true
           lxqt-panel &
           pcmanfm-qt --desktop --profile=lxqt &
           lxqt-notificationd &
