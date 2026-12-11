@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import pickle
 import stat
 import subprocess
 import sys
@@ -7,15 +8,21 @@ import sys
 ROOTFS = os.path.abspath("./rootfs")
 
 def snapshot(root):
-    """记录 rootfs 中所有条目的类型、大小、mtime 与链接目标"""
+    """记录 rootfs 中所有目录、目录软链接、文件及文件软链接"""
     snap = {}
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
         rel_dir = os.path.relpath(dirpath, root)
         if rel_dir != ".":
             st = os.lstat(dirpath)
             snap[rel_dir] = ("dir", st.st_mode, 0, 0, "")
-        for name in filenames:
-            full = os.path.join(dirpath, name)
+        for dname in dirnames:
+            full = os.path.join(dirpath, dname)
+            st = os.lstat(full)
+            if stat.S_ISLNK(st.st_mode):
+                rel = os.path.relpath(full, root)
+                snap[rel] = ("link", st.st_mode, 0, 0, os.readlink(full))
+        for fname in filenames:
+            full = os.path.join(dirpath, fname)
             rel = os.path.relpath(full, root)
             st = os.lstat(full)
             if stat.S_ISLNK(st.st_mode):
@@ -29,7 +36,6 @@ def write_layer_tar(prev_snap, curr_snap, out_tar):
     changed = []
     for rel, meta in sorted(curr_snap.items()):
         if prev_snap.get(rel) != meta:
-            # 如果是已存在的目录且仅子项变化，跳过重复打包目录元数据（除非是新建目录）
             if meta[0] == "dir" and rel in prev_snap:
                 continue
             changed.append(rel)
@@ -57,17 +63,13 @@ def write_layer_tar(prev_snap, curr_snap, out_tar):
 
 if __name__ == "__main__":
     mode = sys.argv[1]
-    snap_file = sys.argv[2]
     if mode == "snap":
-        import pickle
+        snap_file = sys.argv[2]
         with open(snap_file, "wb") as f:
             pickle.dump(snapshot(ROOTFS), f)
         print(f"Saved snapshot -> {snap_file}")
     elif mode == "diff":
-        import pickle
-        prev_file = sys.argv[2]
-        curr_file = sys.argv[3]
-        out_tar = sys.argv[4]
+        prev_file, curr_file, out_tar = sys.argv[2], sys.argv[3], sys.argv[4]
         with open(prev_file, "rb") as f:
             prev_snap = pickle.load(f)
         with open(curr_file, "rb") as f:
