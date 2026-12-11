@@ -115,11 +115,11 @@ jobs:
           (
             exec 3>/tmp/qemu-in
             for i in $(seq 1 240); do
-              if grep -q "fsdk-lxqt-bootc login:" /tmp/qemu-serial.log 2>/dev/null; then
-                sleep 2
-                printf 'root\n' >&3
-                sleep 2
-                printf 'systemctl is-active dbus systemd-logind; pgrep -a labwc || systemctl status systemd-logind --no-pager -l\n' >&3
+              if grep -qE "fsdk-lxqt-bootc.*#|root@fsdk-lxqt-bootc|fsdk-lxqt-bootc login:" /tmp/qemu-serial.log 2>/dev/null; then
+                sleep 3
+                printf '\n' >&3
+                sleep 1
+                printf 'ls -la /usr/lib/systemd/system/*dbus*; systemctl status dbus systemd-logind --no-pager -l; pgrep -a labwc\n' >&3
                 sleep 4
                 break
               fi

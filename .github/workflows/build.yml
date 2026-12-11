@@ -163,9 +163,15 @@ jobs:
           cp -a ./rootfs/etc/hostname ./rootfs/etc/locale.conf ./rootfs/etc/vconsole.conf ./rootfs/usr/etc/
           ln -sf /dev/null ./rootfs/usr/etc/systemd/system/systemd-firstboot.service
 
-          # 设置 root 免密登录并同步 passwd/group/shadow 至 /usr/etc
-          printf 'root::19000:0:99999:7:::\nnobody:*:19000:0:99999:7:::\n' > ./rootfs/etc/shadow
+          # 设置 root 密码 (root) 与空密码兼容 PAM 配置，并配置 tty1 + ttyS0 自动登录
+          ROOT_HASH=$(openssl passwd -6 'root')
+          printf "root:%s:19000:0:99999:7:::\nnobody:*:19000:0:99999:7:::\n" "$ROOT_HASH" > ./rootfs/etc/shadow
           chmod 0640 ./rootfs/etc/shadow
+          mkdir -p ./rootfs/etc/pam.d ./rootfs/usr/etc/pam.d
+          for pfile in login system-auth common-auth other; do
+            printf 'auth sufficient pam_unix.so nullok\naccount sufficient pam_unix.so\nsession optional pam_unix.so\n' > "./rootfs/etc/pam.d/${pfile}"
+          done
+          cp -a ./rootfs/etc/pam.d/* ./rootfs/usr/etc/pam.d/
           cp -a ./rootfs/etc/passwd ./rootfs/etc/group ./rootfs/etc/shadow ./rootfs/usr/etc/
 
           # 启用系统级 D-Bus 服务以支持 systemd-logind
@@ -178,9 +184,10 @@ jobs:
           fi
           [ -f ./rootfs/usr/lib/systemd/system/dbus.socket ] && ln -sf /usr/lib/systemd/system/dbus.socket ./rootfs/etc/systemd/system/sockets.target.wants/dbus.socket
 
-          # 配置 tty1 自动登录并在登录后自动拉起 labwc + LXQt
-          mkdir -p ./rootfs/etc/systemd/system/getty@tty1.service.d
+          # 配置 tty1 与 serial-getty@ttyS0 自动登录，并在 tty1 登录后自动拉起 labwc + LXQt
+          mkdir -p ./rootfs/etc/systemd/system/getty@tty1.service.d ./rootfs/etc/systemd/system/serial-getty@ttyS0.service.d
           printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty -o "-p -f -- \\u" --noclear --autologin root %%I $TERM\n' > ./rootfs/etc/systemd/system/getty@tty1.service.d/autologin.conf
+          printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty -o "-p -f -- \\u" --keep-baud 115200,57600,38400,9600 --autologin root %%I $TERM\n' > ./rootfs/etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf
           printf 'if [ "$(tty)" = "/dev/tty1" ] && [ -z "$WAYLAND_DISPLAY" ]; then\n  export XDG_RUNTIME_DIR=/run/user/0\n  mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"\n  exec labwc\nfi\n' > ./rootfs/root/.bash_profile
 
           cat << 'INNER' > ./rootfs/etc/xdg/labwc/autostart
