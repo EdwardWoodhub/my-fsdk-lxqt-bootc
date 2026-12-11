@@ -119,7 +119,7 @@ jobs:
                 sleep 3
                 printf '\n' >&3
                 sleep 1
-                printf 'sleep 5; systemctl is-active dbus systemd-logind labwc; systemctl status systemd-logind labwc --no-pager -l\n' >&3
+                printf 'sleep 5; systemctl is-active dbus systemd-logind labwc; ls -la /run/user/0/; journalctl -u labwc --no-pager -n 15\n' >&3
                 sleep 4
                 break
               fi

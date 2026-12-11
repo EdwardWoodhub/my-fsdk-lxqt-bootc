@@ -277,12 +277,16 @@ jobs:
 
           [Service]
           User=root
+          PAMName=login
           WorkingDirectory=/root
           Environment=HOME=/root
           Environment=USER=root
           Environment=XDG_RUNTIME_DIR=/run/user/0
+          Environment=XDG_SEAT=seat0
+          Environment=XDG_VTNR=1
           Environment=LD_LIBRARY_PATH=/usr/lib:/usr/lib64:/usr/lib/x86_64-linux-gnu
-          Environment=WLR_BACKENDS=headless,libinput
+          Environment=WLR_BACKENDS=headless
+          Environment=WLR_RENDERER=pixman
           Environment=WLR_LIBINPUT_NO_DEVICES=1
           TTYPath=/dev/tty1
           StandardInput=tty
