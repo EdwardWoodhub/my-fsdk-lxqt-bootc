@@ -11,20 +11,14 @@ jobs:
   smoke-test-sshd:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    container:
-      image: fedora:44
-      options: --privileged
 
     steps:
-      - name: Install podman and openssh-clients for verification
-        run: dnf install -y podman openssh-clients
-
       - name: Pull built OCI image
         run: podman pull ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
 
       - name: Verify sshd binaries, systemd units, config, and live handshake
         run: |
-          podman run --rm --entrypoint /bin/bash ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest -ec '
+          podman run --rm --cgroups=disabled --entrypoint /bin/bash ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest -ec '
             set -x
 
             # 1. 验证核心二进制与 dynamic linker 完整
