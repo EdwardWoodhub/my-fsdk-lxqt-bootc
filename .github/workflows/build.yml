@@ -296,7 +296,7 @@ jobs:
           StandardError=journal
           ExecStartPre=/bin/mkdir -p /run/user/0
           ExecStartPre=/bin/chmod 0700 /run/user/0
-          ExecStart=/bin/sh -c 'if ls /dev/dri/card* >/dev/null 2>&1; then unset WLR_BACKENDS; else export WLR_BACKENDS=headless; fi; exec /usr/bin/labwc'
+          ExecStart=/bin/sh -c 'if ls /dev/dri/renderD* >/dev/null 2>&1; then unset WLR_BACKENDS; else export WLR_BACKENDS=headless; fi; exec /usr/bin/labwc'
           Restart=on-failure
           RestartSec=2
 
