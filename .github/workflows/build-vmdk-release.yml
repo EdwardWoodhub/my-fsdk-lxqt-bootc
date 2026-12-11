@@ -111,8 +111,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="vmdk-latest"
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" \
+          gh release delete "$TAG" --repo "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" --repo "${{ github.repository }}" --target main \
             /mnt/out/fsdk-lxqt-bootc.vmdk \
             /mnt/out/fsdk-lxqt-bootc.vmdk.sha256 \
             --title "Freedesktop SDK + LXQt + labwc (VMware VMDK)" \
