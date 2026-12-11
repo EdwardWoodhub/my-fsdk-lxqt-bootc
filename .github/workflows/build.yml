@@ -227,16 +227,21 @@ jobs:
           test -f "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
           ls ./rootfs/usr/lib/modules/*/vmlinuz >/dev/null 2>&1
 
-          tar --numeric-owner -cf ./rootfs.tar -C ./rootfs .
+          # 将 /etc 最新状态同步回 /usr/etc，供 ostree commit 生成标准不可变部署树
+          mkdir -p ./rootfs/usr/etc
+          cp -af ./rootfs/etc/. ./rootfs/usr/etc/
 
-      - name: Package as bootc OCI image & Push to GHCR
+      - name: Encapsulate as multi-layer bootc OCI image & Push to GHCR
         env:
-          STORAGE_DRIVER: vfs
+          REGISTRY_AUTH_FILE: /tmp/ghcr-auth.json
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | buildah login -u "${{ github.actor }}" --password-stdin ghcr.io
+          echo "${{ secrets.GITHUB_TOKEN }}" | buildah login --authfile /tmp/ghcr-auth.json -u "${{ github.actor }}" --password-stdin ghcr.io
           IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
-          CTR=$(buildah from scratch)
-          buildah add "$CTR" ./rootfs.tar /
-          buildah config             --label containers.bootc=1             --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}"             --cmd '["/sbin/init"]'             "$CTR"
-          buildah commit "$CTR" "$IMAGE_NAME"
-          buildah push "$IMAGE_NAME"
+          rm -rf /tmp/ostree-repo && ostree --repo=/tmp/ostree-repo init --mode=bare-user
+          ostree --repo=/tmp/ostree-repo commit --branch=fsdk-lxqt-bootc --tree=dir=./rootfs
+          ostree container encapsulate --repo=/tmp/ostree-repo fsdk-lxqt-bootc \
+            "registry:${IMAGE_NAME}" \
+            --max-layers=32 \
+            --label=containers.bootc=1 \
+            --label="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
+          skopeo inspect --authfile /tmp/ghcr-auth.json "docker://${IMAGE_NAME}" | grep -E '"Digest"|Layers' -A 5 | head -n 15
