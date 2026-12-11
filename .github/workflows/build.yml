@@ -203,15 +203,13 @@ jobs:
           [Unit]
           Description=D-Bus System Message Bus
           DefaultDependencies=no
-          After=systemd-tmpfiles-setup.service
+          After=systemd-tmpfiles-setup.service ostree-remount.service
           Before=basic.target systemd-logind.service
 
           [Service]
-          Type=forking
-          PIDFile=/run/dbus/pid
-          RuntimeDirectory=dbus
-          ExecStart=/usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
           Type=simple
+          RuntimeDirectory=dbus
+          ExecStart=/usr/bin/dbus-daemon --system --nofork --nopidfile --syslog-only
           ExecReload=/usr/bin/dbus-send --print-reply --system --type=method_call --dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig
 
           [Install]
@@ -219,6 +217,13 @@ jobs:
           DBUSSVC
           sed -i 's/^          //' ./rootfs/etc/systemd/system/dbus.service
           ln -sf /etc/systemd/system/dbus.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus.service
+
+          # 启用 ostree-remount 确保 /var 可写，同时为 systemd-logind 添加只读根兼容 drop-in 避免 StateDirectory EROFS
+          mkdir -p ./rootfs/etc/systemd/system/local-fs.target.wants ./rootfs/etc/systemd/system/systemd-logind.service.d
+          if [ -f ./rootfs/usr/lib/systemd/system/ostree-remount.service ]; then
+            ln -sf /usr/lib/systemd/system/ostree-remount.service ./rootfs/etc/systemd/system/local-fs.target.wants/ostree-remount.service
+          fi
+          printf '[Unit]\nAfter=dbus.service\nRequires=dbus.service\n\n[Service]\nStateDirectory=\nReadWritePaths=\nProtectSystem=no\n' > ./rootfs/etc/systemd/system/systemd-logind.service.d/override.conf
           cp -a ./rootfs/etc/systemd/system/* ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
 
           # 配置 tty1 与 serial-getty@ttyS0 自动登录，并在 tty1 登录后自动拉起 labwc + LXQt
