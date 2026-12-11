@@ -297,7 +297,7 @@ jobs:
           StandardError=journal
           ExecStartPre=/bin/mkdir -p /run/user/0
           ExecStartPre=/bin/chmod 0700 /run/user/0
-          ExecStart=/usr/bin/dbus-run-session /usr/bin/labwc
+          ExecStart=/usr/bin/labwc
           Restart=on-failure
           RestartSec=2
 
@@ -317,7 +317,12 @@ jobs:
           printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty -o "-p -f -- \\u" --keep-baud 115200,57600,38400,9600 --autologin root %%I $TERM\n' > ./rootfs/etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf
           printf 'if [ "$(tty)" = "/dev/tty1" ] && [ -z "$WAYLAND_DISPLAY" ]; then\n  export XDG_RUNTIME_DIR=/run/user/0\n  mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"\n  exec labwc\nfi\n' > ./rootfs/root/.bash_profile
 
+          if [ ! -f ./rootfs/usr/share/dbus-1/session.conf ]; then
+            sed 's|<type>system</type>|<type>session</type>|; s|<user>messagebus</user>||; s|<fork/>||; s|<pidfile>/run/dbus/pid</pidfile>||; s|/run/dbus/system_bus_socket|/tmp/dbus-session-fallback|; s|system.d|session.d|g' ./rootfs/usr/share/dbus-1/system.conf > ./rootfs/usr/share/dbus-1/session.conf
+          fi
           cat << 'INNER' > ./rootfs/etc/xdg/labwc/autostart
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR}/bus"
+          /usr/bin/dbus-daemon --session --fork --address="${DBUS_SESSION_BUS_ADDRESS}"
           lxqt-panel &
           pcmanfm-qt --desktop --profile=lxqt &
           lxqt-notificationd &
