@@ -1,0 +1,14 @@
+[Unit]
+Description=Bind mount /sysroot/boot to /boot
+DefaultDependencies=no
+RequiresMountsFor=/sysroot
+Before=local-fs.target
+
+[Mount]
+What=/sysroot/boot
+Where=/boot
+Type=none
+Options=bind
+
+[Install]
+WantedBy=local-fs.target

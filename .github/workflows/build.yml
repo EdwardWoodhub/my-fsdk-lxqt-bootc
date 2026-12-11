@@ -171,6 +171,13 @@ jobs:
           ln -sf ../usr/lib/os-release ./rootfs/etc/os-release
 
           mkdir -p ./rootfs/sys ./rootfs/proc ./rootfs/dev ./rootfs/run ./rootfs/tmp ./rootfs/mnt ./rootfs/media ./rootfs/efi ./rootfs/etc ./rootfs/var/roothome
+          ln -sfn sysroot/ostree ./rootfs/ostree
+          mkdir -p ./rootfs/boot/efi ./rootfs/etc/ostree/remotes.d ./rootfs/var/lib/containers/storage ./rootfs/var/lib/bootc ./rootfs/etc/ssl/certs ./rootfs/etc/pki/tls/certs
+          if [ -f ./rootfs/etc/pki/tls/certs/ca-bundle.crt ]; then
+            ln -sf /etc/pki/tls/certs/ca-bundle.crt ./rootfs/etc/ssl/certs/ca-certificates.crt
+          elif [ -f ./rootfs/etc/ssl/certs/ca-certificates.crt ]; then
+            ln -sf /etc/ssl/certs/ca-certificates.crt ./rootfs/etc/pki/tls/certs/ca-bundle.crt
+          fi
           chmod 1777 ./rootfs/tmp
           chmod 0700 ./rootfs/var/roothome
           rm -rf ./rootfs/root && ln -sfn var/roothome ./rootfs/root

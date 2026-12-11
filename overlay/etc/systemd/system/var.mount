@@ -1,0 +1,14 @@
+[Unit]
+Description=Bind mount /sysroot/ostree/deploy/default/var to /var
+DefaultDependencies=no
+RequiresMountsFor=/sysroot
+Before=local-fs.target
+
+[Mount]
+What=/sysroot/ostree/deploy/default/var
+Where=/var
+Type=none
+Options=bind
+
+[Install]
+WantedBy=local-fs.target
