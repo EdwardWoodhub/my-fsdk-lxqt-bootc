@@ -239,8 +239,45 @@ jobs:
           RestartSec=1
           RuntimeDirectory=systemd/sessions systemd/seats systemd/users systemd/inhibit systemd/shutdown
           RuntimeDirectoryPreserve=yes
+
+          [Install]
+          WantedBy=multi-user.target
           LOGINDSVC
           sed -i 's/^          //' ./rootfs/etc/systemd/system/systemd-logind.service
+          ln -sf /etc/systemd/system/systemd-logind.service ./rootfs/etc/systemd/system/multi-user.target.wants/systemd-logind.service
+
+          # 创建 labwc.service 由 graphical.target 直接在 tty1 拉起 Wayland 桌面，并屏蔽 getty@tty1 避免抢占终端
+          mkdir -p ./rootfs/etc/systemd/system/graphical.target.wants
+          ln -sf /dev/null ./rootfs/etc/systemd/system/getty@tty1.service
+          cat << 'LABWCSVC' > ./rootfs/etc/systemd/system/labwc.service
+          [Unit]
+          Description=labwc Wayland Compositor (LXQt Session)
+          After=systemd-user-sessions.service dbus.service systemd-logind.service
+          Wants=dbus.service systemd-logind.service
+          Conflicts=getty@tty1.service
+
+          [Service]
+          User=root
+          WorkingDirectory=/root
+          Environment=HOME=/root
+          Environment=USER=root
+          Environment=XDG_RUNTIME_DIR=/run/user/0
+          Environment=WLR_LIBINPUT_NO_DEVICES=1
+          TTYPath=/dev/tty1
+          StandardInput=tty
+          StandardOutput=journal
+          StandardError=journal
+          ExecStartPre=/bin/mkdir -p /run/user/0
+          ExecStartPre=/bin/chmod 0700 /run/user/0
+          ExecStart=/usr/bin/labwc
+          Restart=on-failure
+          RestartSec=2
+
+          [Install]
+          WantedBy=graphical.target
+          LABWCSVC
+          sed -i 's/^          //' ./rootfs/etc/systemd/system/labwc.service
+          ln -sf /etc/systemd/system/labwc.service ./rootfs/etc/systemd/system/graphical.target.wants/labwc.service
           cp -a ./rootfs/etc/systemd/system/* ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
 
           # 配置 tty1 与 serial-getty@ttyS0 自动登录，并在 tty1 登录后自动拉起 labwc + LXQt
