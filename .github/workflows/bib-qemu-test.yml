@@ -115,13 +115,12 @@ jobs:
           (
             exec 3>/tmp/qemu-in
             for i in $(seq 1 240); do
-              if grep -qE "switch_root:/#|Press Enter for system maintenance" /tmp/qemu-serial.log 2>/dev/null; then
+              if grep -q "fsdk-lxqt-bootc login:" /tmp/qemu-serial.log 2>/dev/null; then
                 sleep 2
-                printf '\n' >&3
-                sleep 1
-                printf 'ls -la /sysroot/sbin/init /sysroot/usr/bin/init /sysroot/usr/lib/systemd/systemd\n' >&3
-                printf '/sysroot/usr/bin/chroot /sysroot /usr/bin/init\n' >&3
-                sleep 5
+                printf 'root\n' >&3
+                sleep 2
+                printf 'systemctl is-active dbus systemd-logind; pgrep -a labwc || systemctl status systemd-logind --no-pager -l\n' >&3
+                sleep 4
                 break
               fi
               sleep 1

@@ -133,7 +133,9 @@ jobs:
           touch ./rootfs/etc/passwd ./rootfs/etc/group
           grep -q '^root:' ./rootfs/etc/passwd || echo 'root:x:0:0:root:/root:/bin/bash' >> ./rootfs/etc/passwd
           grep -q '^nobody:' ./rootfs/etc/passwd || echo 'nobody:x:65534:65534:Nobody:/:/sbin/nologin' >> ./rootfs/etc/passwd
-          for grp in 'root:x:0:' 'adm:x:4:' 'tty:x:5:' 'disk:x:6:' 'wheel:x:10:' 'utmp:x:22:' 'systemd-journal:x:190:' 'nobody:x:65534:'; do
+          grep -q '^messagebus:' ./rootfs/etc/passwd || echo 'messagebus:x:81:81:System message bus:/:/sbin/nologin' >> ./rootfs/etc/passwd
+          grep -q '^dbus:' ./rootfs/etc/passwd || echo 'dbus:x:81:81:System message bus:/:/sbin/nologin' >> ./rootfs/etc/passwd
+          for grp in 'root:x:0:' 'adm:x:4:' 'tty:x:5:' 'disk:x:6:' 'wheel:x:10:' 'utmp:x:22:' 'messagebus:x:81:' 'dbus:x:81:' 'systemd-journal:x:190:' 'nobody:x:65534:'; do
             gname="${grp%%:*}"
             grep -q "^${gname}:" ./rootfs/etc/group || echo "$grp" >> ./rootfs/etc/group
           done
@@ -160,6 +162,26 @@ jobs:
           ln -sf /dev/null ./rootfs/etc/systemd/system/systemd-firstboot.service
           cp -a ./rootfs/etc/hostname ./rootfs/etc/locale.conf ./rootfs/etc/vconsole.conf ./rootfs/usr/etc/
           ln -sf /dev/null ./rootfs/usr/etc/systemd/system/systemd-firstboot.service
+
+          # 设置 root 免密登录并同步 passwd/group/shadow 至 /usr/etc
+          printf 'root::19000:0:99999:7:::\nnobody:*:19000:0:99999:7:::\n' > ./rootfs/etc/shadow
+          chmod 0640 ./rootfs/etc/shadow
+          cp -a ./rootfs/etc/passwd ./rootfs/etc/group ./rootfs/etc/shadow ./rootfs/usr/etc/
+
+          # 启用系统级 D-Bus 服务以支持 systemd-logind
+          mkdir -p ./rootfs/etc/systemd/system/multi-user.target.wants ./rootfs/etc/systemd/system/sockets.target.wants
+          if [ -f ./rootfs/usr/lib/systemd/system/dbus-broker.service ]; then
+            ln -sf /usr/lib/systemd/system/dbus-broker.service ./rootfs/etc/systemd/system/dbus.service
+            ln -sf /usr/lib/systemd/system/dbus-broker.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus-broker.service
+          elif [ -f ./rootfs/usr/lib/systemd/system/dbus.service ]; then
+            ln -sf /usr/lib/systemd/system/dbus.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus.service
+          fi
+          [ -f ./rootfs/usr/lib/systemd/system/dbus.socket ] && ln -sf /usr/lib/systemd/system/dbus.socket ./rootfs/etc/systemd/system/sockets.target.wants/dbus.socket
+
+          # 配置 tty1 自动登录并在登录后自动拉起 labwc + LXQt
+          mkdir -p ./rootfs/etc/systemd/system/getty@tty1.service.d
+          printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty -o "-p -f -- \\u" --noclear --autologin root %%I $TERM\n' > ./rootfs/etc/systemd/system/getty@tty1.service.d/autologin.conf
+          printf 'if [ "$(tty)" = "/dev/tty1" ] && [ -z "$WAYLAND_DISPLAY" ]; then\n  export XDG_RUNTIME_DIR=/run/user/0\n  mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"\n  exec labwc\nfi\n' > ./rootfs/root/.bash_profile
 
           cat << 'INNER' > ./rootfs/etc/xdg/labwc/autostart
           lxqt-panel &
