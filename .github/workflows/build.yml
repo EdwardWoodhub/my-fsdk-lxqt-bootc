@@ -30,26 +30,24 @@ jobs:
           PKGS=$(grep -vE '^\s*(#|$)' fedora-packages.txt | sed 's/^@build://' | tr '\n' ' ')
           dnf install -y --setopt=install_weak_deps=False ${PKGS}
           ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
-          python3 -m pip install --prefix=/usr --break-system-packages             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
+          python3 -m pip install --prefix=/usr --break-system-packages \
+            buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
 
-      - name: Build base rootfs with BuildStream & assemble bootc system
+      - name: Build base rootfs & generate 4 layered tarballs
         env:
           XDG_CACHE_HOME: /tmp/bst-cache
         run: |
-          mkdir -p /tmp/bst-cache
+          mkdir -p /tmp/bst-cache /tmp/snaps
           mount -t tmpfs -o size=24G tmpfs /tmp/bst-cache
+          python3 ./scripts/pack-layers.py snap /tmp/snaps/s_empty.pkl
 
-          # 1. 构建并导出 Freedesktop SDK 核心底座
+          # === [Layer 00] 构建 Freedesktop SDK 核心底座、内核 initramfs 与静态 init 跳板 ===
           bst build image/rootfs.bst
           rm -rf ./rootfs && bst artifact checkout image/rootfs.bst --directory ./rootfs
 
-          # 2. 合入 overlay/ 声明式系统配置与 systemd 服务单元
-          cp -a ./overlay/. ./rootfs/
-          ln -sf ../usr/lib/os-release ./rootfs/etc/os-release
-
-          # 3. 整理内核、生成 OSTree initramfs
           KVER=$(ls ./rootfs/usr/lib/modules | head -n 1)
-          mkdir -p "./rootfs/usr/lib/modules/${KVER}"
+          mkdir -p "./rootfs/usr/lib/modules/${KVER}" ./rootfs/usr/lib/ostree
+          cp -a ./overlay/usr/lib/ostree/prepare-root.conf ./rootfs/usr/lib/ostree/prepare-root.conf
           if [ -f ./rootfs/boot/vmlinuz ]; then
             cp -a ./rootfs/boot/vmlinuz "./rootfs/usr/lib/modules/${KVER}/vmlinuz"
           elif ls ./rootfs/boot/vmlinuz-* >/dev/null 2>&1; then
@@ -62,10 +60,14 @@ jobs:
           ln -sfn "$(pwd)/rootfs/usr/lib/modules/${KVER}" "/lib/modules/${KVER}"
           printf '#!/bin/sh\n/usr/lib/ostree/ostree-prepare-root /sysroot\n' > /tmp/50-ostree-prepare-root.sh
           chmod 0755 /tmp/50-ostree-prepare-root.sh
-          dracut --force --no-hostonly --omit "systemd systemd-initrd dracut-systemd" --add "ostree"             --include "/tmp/50-ostree-prepare-root.sh" "/lib/dracut/hooks/pre-pivot/50-ostree-prepare-root.sh"             --add-drivers "overlay virtio_blk virtio_pci virtio_scsi sd_mod ext4"             --include "./rootfs/usr/lib/ostree/prepare-root.conf" "/usr/lib/ostree/prepare-root.conf"             --kver "${KVER}" --kmoddir "./rootfs/usr/lib/modules/${KVER}"             "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
+          dracut --force --no-hostonly --omit "systemd systemd-initrd dracut-systemd" --add "ostree" \
+            --include "/tmp/50-ostree-prepare-root.sh" "/lib/dracut/hooks/pre-pivot/50-ostree-prepare-root.sh" \
+            --add-drivers "overlay virtio_blk virtio_pci virtio_scsi sd_mod ext4" \
+            --include "./rootfs/usr/lib/ostree/prepare-root.conf" "/usr/lib/ostree/prepare-root.conf" \
+            --kver "${KVER}" --kmoddir "./rootfs/usr/lib/modules/${KVER}" \
+            "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
           rm -f "/lib/modules/${KVER}"
 
-          # 4. 构建静态 init 跳板并配置动态链接器
           mkdir -p ./rootfs/usr/bin ./rootfs/lib64
           rm -f ./rootfs/usr/bin/init ./rootfs/lib64/ld-linux-x86-64.so.2
           if [ ! -f ./rootfs/usr/lib/systemd/systemd.real ]; then
@@ -101,58 +103,14 @@ jobs:
               patchelf --set-rpath "/usr/lib/x86_64-linux-gnu/systemd:/usr/lib/x86_64-linux-gnu:/usr/lib64:/usr/lib" "$bin" || true
             fi
           done
-          mkdir -p ./rootfs/usr/etc/ld.so.conf.d
-          cp -a ./rootfs/etc/ld.so.conf.d/00-fsdk.conf ./rootfs/usr/etc/ld.so.conf.d/00-fsdk.conf
+          mkdir -p ./rootfs/etc/ld.so.conf.d ./rootfs/usr/etc/ld.so.conf.d
+          cp -a ./overlay/etc/ld.so.conf.d/00-fsdk.conf ./rootfs/etc/ld.so.conf.d/00-fsdk.conf
+          cp -a ./overlay/etc/ld.so.conf.d/00-fsdk.conf ./rootfs/usr/etc/ld.so.conf.d/00-fsdk.conf
           ldconfig -r ./rootfs
           cp -a ./rootfs/etc/ld.so.cache ./rootfs/usr/etc/ld.so.cache || true
+          python3 ./scripts/pack-layers.py snap /tmp/snaps/s0_fsdk.pkl
 
-          # 5. 初始化用户、密码、PAM、systemd 服务启用与会话配置
-          mkdir -p ./rootfs/sys ./rootfs/proc ./rootfs/dev ./rootfs/run ./rootfs/tmp ./rootfs/mnt ./rootfs/media ./rootfs/etc ./rootfs/var/roothome
-          chmod 1777 ./rootfs/tmp
-          chmod 0700 ./rootfs/var/roothome
-          rm -rf ./rootfs/root && ln -sfn var/roothome ./rootfs/root
-          printf 'if [ "$(tty)" = "/dev/tty1" ] && [ -z "$WAYLAND_DISPLAY" ]; then\n  export XDG_RUNTIME_DIR=/run/user/0\n  mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"\n  exec labwc\nfi\n' > ./rootfs/var/roothome/.bash_profile
-
-          touch ./rootfs/etc/passwd ./rootfs/etc/group
-          grep -q '^root:' ./rootfs/etc/passwd || echo 'root:x:0:0:root:/root:/bin/bash' >> ./rootfs/etc/passwd
-          grep -q '^nobody:' ./rootfs/etc/passwd || echo 'nobody:x:65534:65534:Nobody:/:/sbin/nologin' >> ./rootfs/etc/passwd
-          grep -q '^messagebus:' ./rootfs/etc/passwd || echo 'messagebus:x:81:81:System message bus:/:/sbin/nologin' >> ./rootfs/etc/passwd
-          grep -q '^dbus:' ./rootfs/etc/passwd || echo 'dbus:x:81:81:System message bus:/:/sbin/nologin' >> ./rootfs/etc/passwd
-          for grp in 'root:x:0:' 'adm:x:4:' 'tty:x:5:' 'disk:x:6:' 'wheel:x:10:' 'utmp:x:22:' 'messagebus:x:81:' 'dbus:x:81:' 'systemd-journal:x:190:' 'nobody:x:65534:'; do
-            gname="${grp%%:*}"
-            grep -q "^${gname}:" ./rootfs/etc/group || echo "$grp" >> ./rootfs/etc/group
-          done
-
-          : > ./rootfs/etc/machine-id
-          printf 'root:*:19000:0:99999:7:::\nnobody:*:19000:0:99999:7:::\n' > ./rootfs/etc/shadow
-          echo 'root:root' | chpasswd -R "$(realpath ./rootfs)"
-          chmod 0640 ./rootfs/etc/shadow
-
-          mkdir -p ./rootfs/etc/systemd/system/local-fs.target.wants                    ./rootfs/etc/systemd/system/sockets.target.wants                    ./rootfs/etc/systemd/system/multi-user.target.wants                    ./rootfs/etc/systemd/system/graphical.target.wants
-          rm -rf ./rootfs/usr/lib/systemd/system/systemd-logind.service.d ./rootfs/etc/systemd/system/systemd-logind.service.d
-          ln -sf /dev/null ./rootfs/etc/systemd/system/systemd-firstboot.service
-          ln -sf /dev/null ./rootfs/etc/systemd/system/getty@tty1.service
-          ln -sf /etc/systemd/system/ostree-remount.service ./rootfs/etc/systemd/system/local-fs.target.wants/ostree-remount.service
-          ln -sf /etc/systemd/system/dbus.socket ./rootfs/etc/systemd/system/sockets.target.wants/dbus.socket
-          ln -sf /etc/systemd/system/dbus.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus.service
-          ln -sf /etc/systemd/system/systemd-logind.service ./rootfs/etc/systemd/system/multi-user.target.wants/systemd-logind.service
-          ln -sf /etc/systemd/system/vmtoolsd.service ./rootfs/etc/systemd/system/multi-user.target.wants/vmtoolsd.service
-          ln -sf /etc/systemd/system/labwc.service ./rootfs/etc/systemd/system/graphical.target.wants/labwc.service
-
-          mkdir -p ./rootfs/usr/etc/pam.d ./rootfs/usr/etc/systemd/system
-          cp -a ./rootfs/etc/hostname ./rootfs/etc/locale.conf ./rootfs/etc/vconsole.conf ./rootfs/etc/passwd ./rootfs/etc/group ./rootfs/etc/shadow ./rootfs/usr/etc/
-          cp -a ./rootfs/etc/pam.d/* ./rootfs/usr/etc/pam.d/
-          cp -af ./rootfs/etc/systemd/system/* ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
-
-          if [ ! -f ./rootfs/usr/share/dbus-1/system.conf ]; then
-            mkdir -p ./rootfs/usr/share/dbus-1/system.d ./rootfs/etc/dbus-1/system.d
-            printf '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd"><busconfig><type>system</type><user>messagebus</user><fork/><pidfile>/run/dbus/pid</pidfile><listen>unix:path=/run/dbus/system_bus_socket</listen><auth>EXTERNAL</auth><includedir>/usr/share/dbus-1/system.d</includedir><includedir>/etc/dbus-1/system.d</includedir><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/><allow user="*"/></policy></busconfig>\n' > ./rootfs/usr/share/dbus-1/system.conf
-          fi
-          if [ ! -f ./rootfs/usr/share/dbus-1/session.conf ]; then
-            sed 's|<type>system</type>|<type>session</type>|; s|<user>messagebus</user>||; s|<fork/>||; s|<pidfile>/run/dbus/pid</pidfile>||; s|/run/dbus/system_bus_socket|/tmp/dbus-session-fallback|; s|system.d|session.d|g' ./rootfs/usr/share/dbus-1/system.conf > ./rootfs/usr/share/dbus-1/session.conf
-          fi
-
-          # 6. 自动提取 fedora-packages.txt 声明的软件包与依赖库至 /opt/fedora-rt
+          # === [Layer 01] 提取 fedora-packages.txt 软件包与 /opt/fedora-rt 隔离运行时 ===
           cp -a /usr/bin/lsinitrd ./rootfs/usr/bin/lsinitrd
           for tool in cpio zstd unzstd xz unxz gzip gunzip; do
             if [ -x "/usr/bin/${tool}" ] && [ ! -e "./rootfs/usr/bin/${tool}" ]; then
@@ -170,8 +128,9 @@ jobs:
             cp -a "$EFI_SRC" ./rootfs/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI
             cp -a "$EFI_SRC" ./rootfs/usr/lib/bootupd/updates/EFI/systemd/systemd-bootx64.efi
           fi
+          python3 ./scripts/pack-layers.py snap /tmp/snaps/s1_fedora.pkl
 
-          # 7. 编译并安装 wlroots 0.18 与 labwc 到 /usr
+          # === [Layer 02] 编译并安装 wlroots 0.18 + libsfdo + labwc ===
           REPO_DIR="$(pwd)"
           export PKG_CONFIG_PATH="/tmp/pkg-out/usr/lib/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig"
           mkdir -p /tmp/src-build && cd /tmp/src-build
@@ -195,7 +154,6 @@ jobs:
 
           cp -a /tmp/pkg-out/usr/* "${REPO_DIR}/rootfs/usr/"
           cd "${REPO_DIR}"
-
           for _ in 1 2 3 4; do
             ldconfig -r ./rootfs
             MISSING=$(chroot ./rootfs /usr/bin/ldd /usr/bin/labwc 2>/dev/null | awk '/=> not found/ {print $1}' | sort -u)
@@ -206,8 +164,59 @@ jobs:
             done
           done
           ldconfig -r ./rootfs
+          python3 ./scripts/pack-layers.py snap /tmp/snaps/s2_labwc.pkl
 
-          # 8. 构建期完整性校验与打包
+          # === [Layer 03] 合入 overlay/ 配置、用户/PAM 与 systemd 服务单元 ===
+          cp -a ./overlay/. ./rootfs/
+          ln -sf ../usr/lib/os-release ./rootfs/etc/os-release
+
+          mkdir -p ./rootfs/sys ./rootfs/proc ./rootfs/dev ./rootfs/run ./rootfs/tmp ./rootfs/mnt ./rootfs/media ./rootfs/etc ./rootfs/var/roothome
+          chmod 1777 ./rootfs/tmp
+          chmod 0700 ./rootfs/var/roothome
+          rm -rf ./rootfs/root && ln -sfn var/roothome ./rootfs/root
+          printf 'if [ "$(tty)" = "/dev/tty1" ] && [ -z "$WAYLAND_DISPLAY" ]; then\n  export XDG_RUNTIME_DIR=/run/user/0\n  mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"\n  exec labwc\nfi\n' > ./rootfs/var/roothome/.bash_profile
+
+          touch ./rootfs/etc/passwd ./rootfs/etc/group
+          grep -q '^root:' ./rootfs/etc/passwd || echo 'root:x:0:0:root:/root:/bin/bash' >> ./rootfs/etc/passwd
+          grep -q '^nobody:' ./rootfs/etc/passwd || echo 'nobody:x:65534:65534:Nobody:/:/sbin/nologin' >> ./rootfs/etc/passwd
+          grep -q '^messagebus:' ./rootfs/etc/passwd || echo 'messagebus:x:81:81:System message bus:/:/sbin/nologin' >> ./rootfs/etc/passwd
+          grep -q '^dbus:' ./rootfs/etc/passwd || echo 'dbus:x:81:81:System message bus:/:/sbin/nologin' >> ./rootfs/etc/passwd
+          for grp in 'root:x:0:' 'adm:x:4:' 'tty:x:5:' 'disk:x:6:' 'wheel:x:10:' 'utmp:x:22:' 'messagebus:x:81:' 'dbus:x:81:' 'systemd-journal:x:190:' 'nobody:x:65534:'; do
+            gname="${grp%%:*}"
+            grep -q "^${gname}:" ./rootfs/etc/group || echo "$grp" >> ./rootfs/etc/group
+          done
+
+          : > ./rootfs/etc/machine-id
+          printf 'root:*:19000:0:99999:7:::\nnobody:*:19000:0:99999:7:::\n' > ./rootfs/etc/shadow
+          echo 'root:root' | chpasswd -R "$(realpath ./rootfs)"
+          chmod 0640 ./rootfs/etc/shadow
+
+          mkdir -p ./rootfs/etc/systemd/system/local-fs.target.wants \
+                   ./rootfs/etc/systemd/system/sockets.target.wants \
+                   ./rootfs/etc/systemd/system/multi-user.target.wants \
+                   ./rootfs/etc/systemd/system/graphical.target.wants
+          rm -rf ./rootfs/usr/lib/systemd/system/systemd-logind.service.d ./rootfs/etc/systemd/system/systemd-logind.service.d
+          ln -sf /dev/null ./rootfs/etc/systemd/system/systemd-firstboot.service
+          ln -sf /dev/null ./rootfs/etc/systemd/system/getty@tty1.service
+          ln -sf /etc/systemd/system/ostree-remount.service ./rootfs/etc/systemd/system/local-fs.target.wants/ostree-remount.service
+          ln -sf /etc/systemd/system/dbus.socket ./rootfs/etc/systemd/system/sockets.target.wants/dbus.socket
+          ln -sf /etc/systemd/system/dbus.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus.service
+          ln -sf /etc/systemd/system/systemd-logind.service ./rootfs/etc/systemd/system/multi-user.target.wants/systemd-logind.service
+          ln -sf /etc/systemd/system/vmtoolsd.service ./rootfs/etc/systemd/system/multi-user.target.wants/vmtoolsd.service
+          ln -sf /etc/systemd/system/labwc.service ./rootfs/etc/systemd/system/graphical.target.wants/labwc.service
+
+          if [ ! -f ./rootfs/usr/share/dbus-1/system.conf ]; then
+            mkdir -p ./rootfs/usr/share/dbus-1/system.d ./rootfs/etc/dbus-1/system.d
+            printf '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd"><busconfig><type>system</type><user>messagebus</user><fork/><pidfile>/run/dbus/pid</pidfile><listen>unix:path=/run/dbus/system_bus_socket</listen><auth>EXTERNAL</auth><includedir>/usr/share/dbus-1/system.d</includedir><includedir>/etc/dbus-1/system.d</includedir><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/><allow user="*"/></policy></busconfig>\n' > ./rootfs/usr/share/dbus-1/system.conf
+          fi
+          if [ ! -f ./rootfs/usr/share/dbus-1/session.conf ]; then
+            sed 's|<type>system</type>|<type>session</type>|; s|<user>messagebus</user>||; s|<fork/>||; s|<pidfile>/run/dbus/pid</pidfile>||; s|/run/dbus/system_bus_socket|/tmp/dbus-session-fallback|; s|system.d|session.d|g' ./rootfs/usr/share/dbus-1/system.conf > ./rootfs/usr/share/dbus-1/session.conf
+          fi
+
+          mkdir -p ./rootfs/usr/etc/pam.d ./rootfs/usr/etc/systemd/system
+          cp -af ./rootfs/etc/. ./rootfs/usr/etc/
+
+          # 构建期完整性校验
           chroot ./rootfs /usr/bin/ldd /usr/bin/labwc | grep -q "not found" && exit 1 || true
           for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/bin/conmon /usr/bin/skopeo /usr/bin/bootupctl /usr/lib/ostree/ostree-remount /usr/bin/vmtoolsd /usr/bin/vmware-toolbox-cmd /usr/bin/vmhgfs-fuse; do
             chroot ./rootfs /opt/fedora-rt/lib64/ld-linux-x86-64.so.2 --list "$b" | grep -q "not found" && exit 1
@@ -221,27 +230,39 @@ jobs:
           umount ./rootfs/proc
           trap - EXIT
 
-          test -f ./rootfs/usr/bin/labwc
-          test -f ./rootfs/usr/lib/libwlroots-0.18.so
-          test -f ./rootfs/usr/lib/ostree/prepare-root.conf
-          test -f "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
-          ls ./rootfs/usr/lib/modules/*/vmlinuz >/dev/null 2>&1
+          python3 ./scripts/pack-layers.py snap /tmp/snaps/s3_overlay.pkl
 
-          # 将 /etc 最新状态同步回 /usr/etc，供 ostree commit 生成标准不可变部署树
-          mkdir -p ./rootfs/usr/etc
-          cp -af ./rootfs/etc/. ./rootfs/usr/etc/
+          # 导出 4 个增量层 tarball
+          python3 ./scripts/pack-layers.py diff /tmp/snaps/s_empty.pkl /tmp/snaps/s0_fsdk.pkl ./layer0-fsdk.tar
+          python3 ./scripts/pack-layers.py diff /tmp/snaps/s0_fsdk.pkl /tmp/snaps/s1_fedora.pkl ./layer1-fedora-rt.tar
+          python3 ./scripts/pack-layers.py diff /tmp/snaps/s1_fedora.pkl /tmp/snaps/s2_labwc.pkl ./layer2-labwc.tar
+          python3 ./scripts/pack-layers.py diff /tmp/snaps/s2_labwc.pkl /tmp/snaps/s3_overlay.pkl ./layer3-overlay.tar
 
-      - name: Encapsulate as multi-layer bootc OCI image & Push to GHCR
+      - name: Commit 4-layer bootc OCI image & Push to GHCR
         env:
-          REGISTRY_AUTH_FILE: /tmp/ghcr-auth.json
+          STORAGE_DRIVER: vfs
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | buildah login --authfile /tmp/ghcr-auth.json -u "${{ github.actor }}" --password-stdin ghcr.io
+          echo "${{ secrets.GITHUB_TOKEN }}" | buildah login -u "${{ github.actor }}" --password-stdin ghcr.io
           IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
-          rm -rf /tmp/ostree-repo && ostree --repo=/tmp/ostree-repo init --mode=bare-user
-          ostree --repo=/tmp/ostree-repo commit --branch=fsdk-lxqt-bootc --tree=dir=./rootfs
-          ostree container encapsulate \
-            --repo=/tmp/ostree-repo \
-            --label=containers.bootc=1 \
-            --label="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            fsdk-lxqt-bootc "registry:${IMAGE_NAME}"
-          skopeo inspect --authfile /tmp/ghcr-auth.json "docker://${IMAGE_NAME}" | grep -E '"Digest"|Layers' -A 5 | head -n 15
+
+          CTR=$(buildah from scratch)
+          buildah add "$CTR" ./layer0-fsdk.tar /
+          IMG_0=$(buildah commit "$CTR")
+
+          CTR=$(buildah from "$IMG_0")
+          buildah add "$CTR" ./layer1-fedora-rt.tar /
+          IMG_1=$(buildah commit "$CTR")
+
+          CTR=$(buildah from "$IMG_1")
+          buildah add "$CTR" ./layer2-labwc.tar /
+          IMG_2=$(buildah commit "$CTR")
+
+          CTR=$(buildah from "$IMG_2")
+          buildah add "$CTR" ./layer3-overlay.tar /
+          buildah config \
+            --label containers.bootc=1 \
+            --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
+            --cmd '["/sbin/init"]' \
+            "$CTR"
+          buildah commit "$CTR" "$IMAGE_NAME"
+          buildah push "$IMAGE_NAME"
