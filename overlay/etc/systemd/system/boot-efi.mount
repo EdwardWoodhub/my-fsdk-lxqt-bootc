@@ -1,0 +1,16 @@
+[Unit]
+Description=Mount EFI System Partition to /boot/efi
+DefaultDependencies=no
+Requires=boot.mount
+After=boot.mount
+ConditionPathExists=/dev/disk/by-partlabel/EFI
+Before=local-fs.target
+
+[Mount]
+What=/dev/disk/by-partlabel/EFI
+Where=/boot/efi
+Type=vfat
+Options=umask=0077,shortname=winnt,nofail
+
+[Install]
+WantedBy=local-fs.target

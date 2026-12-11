@@ -118,6 +118,14 @@ jobs:
             fi
           done
           python3 ./scripts/import-fedora-rt.py ./fedora-packages.txt
+          mkdir -p ./rootfs/etc/pki/tls/certs ./rootfs/etc/ssl/certs ./rootfs/etc/pki/ca-trust/extracted/pem
+          if [ -f /etc/pki/tls/certs/ca-bundle.crt ]; then
+            cp -aL /etc/pki/tls/certs/ca-bundle.crt ./rootfs/etc/pki/tls/certs/ca-bundle.crt
+          elif [ -f /etc/ssl/certs/ca-certificates.crt ]; then
+            cp -aL /etc/ssl/certs/ca-certificates.crt ./rootfs/etc/pki/tls/certs/ca-bundle.crt
+          fi
+          ln -sf /etc/pki/tls/certs/ca-bundle.crt ./rootfs/etc/ssl/certs/ca-certificates.crt
+          ln -sf /etc/pki/tls/certs/ca-bundle.crt ./rootfs/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
 
           mkdir -p ./rootfs/usr/lib/bootupd/updates/EFI/BOOT ./rootfs/usr/lib/bootupd/updates/EFI/systemd
           EFI_SRC=$(find ./rootfs/usr/lib/systemd/boot/efi -name 'systemd-bootx64.efi' -type f 2>/dev/null | head -n 1)

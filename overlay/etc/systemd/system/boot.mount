@@ -2,6 +2,7 @@
 Description=Bind mount /sysroot/boot to /boot
 DefaultDependencies=no
 RequiresMountsFor=/sysroot
+ConditionPathExists=/sysroot/boot
 Before=local-fs.target
 
 [Mount]

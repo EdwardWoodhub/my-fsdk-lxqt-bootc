@@ -38,3 +38,9 @@ openssh-clients
 which
 lxqt-session
 procps-ng
+iputils
+less
+strace
+findutils
+grep
+tar
