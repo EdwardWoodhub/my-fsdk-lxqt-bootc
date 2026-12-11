@@ -12,11 +12,6 @@ build-depends:
 - deps/wlroots.bst
 - deps/seatd.bst
 - deps/labwc.bst
-- deps/lxqt-session.bst
-- deps/lxqt-wayland-session.bst
-- deps/lxqt-panel.bst
-- deps/pcmanfm-qt.bst
-- deps/qterminal.bst
 - system/rootfs-config.bst
 - system/bootc-kernel-layout.bst
 
