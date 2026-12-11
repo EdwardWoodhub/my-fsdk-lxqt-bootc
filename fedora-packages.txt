@@ -12,7 +12,7 @@
 @build: libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel
 @build: xorg-x11-server-Xwayland-devel libseat-devel libdisplay-info-devel libliftoff-devel
 @build: libxml2-devel pango-devel cairo-devel
-@build: python3-pip python3-dulwich buildah skopeo ca-certificates patchelf dracut kmod glibc-static openssh-server openssh-clients
+@build: python3-pip python3-dulwich buildah skopeo ca-certificates patchelf dracut kmod glibc-static openssh openssh-server openssh-clients
 
 # [RUNTIME] 提取并重定位到最终不可变镜像的系统与桌面软件（加软件请加在此区域）
 ostree
@@ -33,6 +33,7 @@ lxqt-qtplugin
 open-vm-tools
 open-vm-tools-desktop
 iproute
+openssh
 openssh-server
 openssh-clients
 which
