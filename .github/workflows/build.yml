@@ -8,6 +8,7 @@ on:
       - ".github/workflows/bib-qemu-test.yml"
       - ".github/workflows/build-vmdk-release.yml"
       - ".github/workflows/upgrade-smoke-test.yml"
+      - ".github/workflows/sshd-smoke-test.yml"
       - "**/*.md"
   workflow_dispatch:
 
