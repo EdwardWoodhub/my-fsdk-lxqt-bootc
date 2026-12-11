@@ -141,16 +141,17 @@ jobs:
                 printf '\n' >&3
                 sleep 1
                 # 检查旧版本标记 -> 写入 /var/home 与 /root 用户数据及 /etc 配置 -> 执行 bootc upgrade -> 同步更新 ESP BLS 条目并重启
-                printf 'set -e; echo "=== STAGE 1: OLD BASELINE ==="; cat /usr/lib/fsdk-baseline-marker; mkdir -p /var/home/testuser /root/persist_dir; dd if=/dev/urandom of=/var/home/testuser/user_payload.bin bs=1M count=4 status=none; echo "important-user-data-2026" > /root/persist_dir/notes.txt; sha256sum /var/home/testuser/user_payload.bin /root/persist_dir/notes.txt > /var/home/testuser/expected.sha256; echo "CUSTOM_USER_SETTING=preserved" > /etc/custom-user-app.conf; bootc upgrade; cp -a /boot/loader/entries/* /boot/efi/loader/entries/ 2>/dev/null || true; cp -a /boot/ostree/* /boot/efi/ostree/ 2>/dev/null || true; cp -a /boot/ostree/* /boot/efi/boot/ostree/ 2>/dev/null || true; sync; echo "=== REBOOTING INTO NEW DEPLOYMENT ==="; reboot\n' >&3
+                printf 'set -e; echo "=== STAGE 1: OLD BASELINE ==="; cat /usr/lib/fsdk-baseline-marker; mkdir -p /var/home/testuser /root/persist_dir; dd if=/dev/urandom of=/var/home/testuser/user_payload.bin bs=1M count=4 status=none; echo "important-user-data-2026" > /root/persist_dir/notes.txt; sha256sum /var/home/testuser/user_payload.bin /root/persist_dir/notes.txt > /var/home/testuser/expected.sha256; echo "CUSTOM_USER_SETTING=preserved" > /etc/custom-user-app.conf; bootc upgrade; cp -a /boot/loader/entries/* /boot/efi/loader/entries/ 2>/dev/null || true; cp -a /boot/ostree/* /boot/efi/ostree/ 2>/dev/null || true; cp -a /boot/ostree/* /boot/efi/boot/ostree/ 2>/dev/null || true; sync; echo "STAGE1_READY_FOR_REBOOT"; echo "=== REBOOTING INTO NEW DEPLOYMENT ==="; reboot\n' >&3
                 break
               fi
               sleep 1
             done
 
-            # 阶段 2：等待重启进入新 deployment 后的第二次自动登录
+            # 阶段 2：先确认阶段 1 已触发重启，再等待进入新 deployment 后的第二次自动登录
             for i in $(seq 1 300); do
-              COUNT=$(grep -c "fsdk-lxqt-bootc login: root (automatic login)" /tmp/upg-serial.log 2>/dev/null || true)
-              if [ "$COUNT" -ge 2 ]; then
+              if grep -q "STAGE1_READY_FOR_REBOOT" /tmp/upg-serial.log 2>/dev/null; then
+                COUNT=$(grep -c "fsdk-lxqt-bootc login: root (automatic login)" /tmp/upg-serial.log 2>/dev/null || true)
+                if [ "$COUNT" -ge 2 ]; then
                 sleep 5
                 printf '\n' >&3
                 sleep 1
@@ -158,6 +159,7 @@ jobs:
                 sleep 4
                 touch /tmp/upg-done
                 break
+                fi
               fi
               sleep 1
             done

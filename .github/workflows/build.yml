@@ -365,6 +365,10 @@ jobs:
           if [ -e /usr/libexec/bootupd ]; then
             cp -aL /usr/libexec/bootupd ./rootfs/usr/libexec/bootupd
           fi
+          if [ -e /usr/lib/ostree/ostree-remount ]; then
+            mkdir -p ./rootfs/usr/lib/ostree
+            cp -aL /usr/lib/ostree/ostree-remount ./rootfs/usr/lib/ostree/ostree-remount
+          fi
 
           # 为 bootupd 准备 systemd-boot EFI 载荷目录
           mkdir -p ./rootfs/usr/lib/bootupd/updates/EFI/BOOT ./rootfs/usr/lib/bootupd/updates/EFI/systemd
@@ -404,7 +408,7 @@ jobs:
               ("/usr/bin/skopeo", "./rootfs/usr/bin/skopeo"),
               ("/usr/bin/bootupctl", "./rootfs/usr/bin/bootupctl"),
               ("/usr/bin/lxqt-panel", "./rootfs/usr/bin/lxqt-panel"), ("/usr/bin/pcmanfm-qt", "./rootfs/usr/bin/pcmanfm-qt"), ("/usr/bin/lxqt-notificationd", "./rootfs/usr/bin/lxqt-notificationd"), ("/usr/bin/qterminal", "./rootfs/usr/bin/qterminal"), ("/usr/bin/vmtoolsd", "./rootfs/usr/bin/vmtoolsd"), ("/usr/bin/vmware-toolbox-cmd", "./rootfs/usr/bin/vmware-toolbox-cmd"), ("/usr/bin/vmhgfs-fuse", "./rootfs/usr/bin/vmhgfs-fuse"),
-              ("/usr/libexec/bootupd", "./rootfs/usr/libexec/bootupd"),
+              ("/usr/libexec/bootupd", "./rootfs/usr/libexec/bootupd"), ("/usr/lib/ostree/ostree-remount", "./rootfs/usr/lib/ostree/ostree-remount"),
               ("/usr/bin/composefs-info", "./rootfs/usr/bin/composefs-info"),
               ("/usr/libexec/podman/conmon", "./rootfs/usr/libexec/podman/conmon"),
               ("/usr/libexec/podman/netavark", "./rootfs/usr/libexec/podman/netavark"),
@@ -541,7 +545,36 @@ jobs:
           cp -af ./rootfs/etc/systemd/system/vmtoolsd.service ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
           ln -sf /etc/systemd/system/vmtoolsd.service ./rootfs/usr/etc/systemd/system/multi-user.target.wants/vmtoolsd.service
 
-          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/bin/conmon /usr/bin/skopeo /usr/bin/bootupctl /usr/bin/vmtoolsd /usr/bin/vmware-toolbox-cmd /usr/bin/vmhgfs-fuse; do
+          # 启用 ostree-remount.service，确保启动早期将 /var 绑定挂载为可写并正确映射 /boot
+          mkdir -p ./rootfs/etc/systemd/system/local-fs.target.wants ./rootfs/usr/etc/systemd/system/local-fs.target.wants
+          cat << 'REMOUNTSVC' > ./rootfs/etc/systemd/system/ostree-remount.service
+          [Unit]
+          Description=OSTree Remount OS/ Bind Mounts
+          Documentation=man:ostree(1)
+          DefaultDependencies=no
+          ConditionKernelCommandLine=ostree
+          OnFailure=emergency.target
+          Conflicts=umount.target
+          After=-.mount var.mount
+          After=systemd-remount-fs.service
+          Before=local-fs.target umount.target
+          Before=systemd-random-seed.service systemd-machine-id-commit.service
+          Before=systemd-journal-flush.service
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/usr/lib/ostree/ostree-remount
+
+          [Install]
+          WantedBy=local-fs.target
+          REMOUNTSVC
+          sed -i 's/^          //' ./rootfs/etc/systemd/system/ostree-remount.service
+          ln -sf /etc/systemd/system/ostree-remount.service ./rootfs/etc/systemd/system/local-fs.target.wants/ostree-remount.service
+          cp -af ./rootfs/etc/systemd/system/ostree-remount.service ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
+          ln -sf /etc/systemd/system/ostree-remount.service ./rootfs/usr/etc/systemd/system/local-fs.target.wants/ostree-remount.service
+
+          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/bin/conmon /usr/bin/skopeo /usr/bin/bootupctl /usr/lib/ostree/ostree-remount /usr/bin/vmtoolsd /usr/bin/vmware-toolbox-cmd /usr/bin/vmhgfs-fuse; do
             chroot ./rootfs /opt/fedora-rt/lib64/ld-linux-x86-64.so.2 --list "$b" | grep -q "not found" && exit 1
           done
           mount -t proc proc ./rootfs/proc
