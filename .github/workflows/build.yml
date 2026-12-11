@@ -34,7 +34,7 @@ jobs:
             pixman-devel systemd-devel glib2-devel hwdata-devel \
             libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
             xorg-x11-server-Xwayland-devel libseat-devel libdisplay-info-devel libliftoff-devel libxml2-devel pango-devel cairo-devel \
-            python3-pip python3-dulwich buildah skopeo ca-certificates ostree bootc bootupd composefs podman crun patchelf dracut kmod cpio zstd gzip xz glibc-static
+            python3-pip python3-dulwich buildah skopeo ca-certificates ostree bootc bootupd composefs podman crun patchelf dracut kmod cpio zstd gzip xz glibc-static lxqt-panel pcmanfm-qt lxqt-notificationd qterminal lxqt-qtplugin
           ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
@@ -288,6 +288,9 @@ jobs:
           Environment=WLR_BACKENDS=headless
           Environment=WLR_RENDERER=pixman
           Environment=WLR_LIBINPUT_NO_DEVICES=1
+          Environment=QT_QPA_PLATFORM=wayland
+          Environment=QT_PLUGIN_PATH=/opt/fedora-rt/qt6/plugins
+          Environment=XDG_CURRENT_DESKTOP=LXQt
           TTYPath=/dev/tty1
           StandardInput=tty
           StandardOutput=journal
@@ -337,6 +340,13 @@ jobs:
           cp -aL /usr/bin/conmon ./rootfs/usr/bin/conmon
           cp -aL /usr/bin/skopeo ./rootfs/usr/bin/skopeo
           cp -aL /usr/bin/bootupctl ./rootfs/usr/bin/bootupctl
+          for b in lxqt-panel pcmanfm-qt lxqt-notificationd qterminal; do [ -e "/usr/bin/$b" ] && cp -aL "/usr/bin/$b" "./rootfs/usr/bin/$b"; done
+          mkdir -p ./rootfs/usr/share/lxqt ./rootfs/etc/xdg/lxqt ./rootfs/var/roothome
+          cp -a /usr/share/lxqt/* ./rootfs/usr/share/lxqt/ 2>/dev/null || true
+          cp -a /etc/xdg/lxqt/* ./rootfs/etc/xdg/lxqt/ 2>/dev/null || true
+          cp -a ./rootfs/root/. ./rootfs/var/roothome/ 2>/dev/null || true
+          rm -rf ./rootfs/root && ln -sfn var/roothome ./rootfs/root
+          printf "d /var/roothome 0700 root root -\n" > ./rootfs/usr/lib/tmpfiles.d/roothome.conf
           ln -sf bootupctl ./rootfs/usr/bin/bootupd
           if [ -e /usr/libexec/bootupd ]; then
             cp -aL /usr/libexec/bootupd ./rootfs/usr/libexec/bootupd
@@ -379,6 +389,7 @@ jobs:
               ("/usr/bin/conmon", "./rootfs/usr/bin/conmon"),
               ("/usr/bin/skopeo", "./rootfs/usr/bin/skopeo"),
               ("/usr/bin/bootupctl", "./rootfs/usr/bin/bootupctl"),
+              ("/usr/bin/lxqt-panel", "./rootfs/usr/bin/lxqt-panel"), ("/usr/bin/pcmanfm-qt", "./rootfs/usr/bin/pcmanfm-qt"), ("/usr/bin/lxqt-notificationd", "./rootfs/usr/bin/lxqt-notificationd"), ("/usr/bin/qterminal", "./rootfs/usr/bin/qterminal"),
               ("/usr/libexec/bootupd", "./rootfs/usr/libexec/bootupd"),
               ("/usr/bin/composefs-info", "./rootfs/usr/bin/composefs-info"),
               ("/usr/libexec/podman/conmon", "./rootfs/usr/libexec/podman/conmon"),
@@ -387,6 +398,12 @@ jobs:
           ]
 
           copied = set()
+          qt_dst = "./rootfs/opt/fedora-rt/qt6/plugins"
+          if os.path.isdir("/usr/lib64/qt6/plugins"):
+              shutil.copytree("/usr/lib64/qt6/plugins", qt_dst, dirs_exist_ok=True)
+              for rd, _, fns in os.walk(qt_dst):
+                  for fn in fns:
+                      if fn.endswith(".so"): pairs.append((os.path.join(rd, fn), os.path.join(rd, fn)))
           for host_bin, dst_bin in pairs:
               if not os.path.isfile(host_bin):
                   continue
