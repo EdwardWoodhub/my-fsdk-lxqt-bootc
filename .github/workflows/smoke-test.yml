@@ -8,7 +8,7 @@ on:
         required: false
         default: 'latest'
   workflow_run:
-    workflows: ["Build my-fsdk-lxqt-bootc OCI Image"]
+    workflows: ["Smoke Test SSHD Service & Connectivity"]
     types:
       - completed
 
