@@ -36,7 +36,7 @@ jobs:
             pixman-devel systemd-devel glib2-devel hwdata-devel \
             libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xcb-util-errors-devel \
             xorg-x11-server-Xwayland-devel libseat-devel libdisplay-info-devel libliftoff-devel libxml2-devel pango-devel cairo-devel \
-            python3-pip python3-dulwich buildah skopeo ca-certificates ostree bootc bootupd composefs podman crun patchelf dracut kmod cpio zstd gzip xz glibc-static lxqt-panel pcmanfm-qt lxqt-notificationd qterminal lxqt-qtplugin
+            python3-pip python3-dulwich buildah skopeo ca-certificates ostree bootc bootupd composefs podman crun patchelf dracut kmod cpio zstd gzip xz glibc-static lxqt-panel pcmanfm-qt lxqt-notificationd qterminal lxqt-qtplugin open-vm-tools open-vm-tools-desktop
           ln -sf /usr/bin/buildbox-run-bubblewrap /usr/bin/buildbox-run
           python3 -m pip install --prefix=/usr --break-system-packages \
             buildstream-plugins-community packaging pyroaring tomlkit requests ruamel.yaml
@@ -346,7 +346,15 @@ jobs:
           cp -aL /usr/bin/conmon ./rootfs/usr/bin/conmon
           cp -aL /usr/bin/skopeo ./rootfs/usr/bin/skopeo
           cp -aL /usr/bin/bootupctl ./rootfs/usr/bin/bootupctl
-          for b in lxqt-panel pcmanfm-qt lxqt-notificationd qterminal; do [ -e "/usr/bin/$b" ] && cp -aL "/usr/bin/$b" "./rootfs/usr/bin/$b"; done
+          for b in lxqt-panel pcmanfm-qt lxqt-notificationd qterminal vmtoolsd vmware-toolbox-cmd vmhgfs-fuse; do [ -e "/usr/bin/$b" ] && cp -aL "/usr/bin/$b" "./rootfs/usr/bin/$b"; done
+          if [ -d /usr/lib64/open-vm-tools ]; then
+            mkdir -p ./rootfs/usr/lib64
+            cp -a /usr/lib64/open-vm-tools ./rootfs/usr/lib64/
+          fi
+          if [ -d /etc/vmware-tools ]; then
+            mkdir -p ./rootfs/etc
+            cp -a /etc/vmware-tools ./rootfs/etc/
+          fi
           mkdir -p ./rootfs/usr/share/lxqt ./rootfs/etc/xdg/lxqt ./rootfs/var/roothome
           cp -a /usr/share/lxqt/* ./rootfs/usr/share/lxqt/ 2>/dev/null || true
           cp -a /etc/xdg/lxqt/* ./rootfs/etc/xdg/lxqt/ 2>/dev/null || true
@@ -395,7 +403,7 @@ jobs:
               ("/usr/bin/conmon", "./rootfs/usr/bin/conmon"),
               ("/usr/bin/skopeo", "./rootfs/usr/bin/skopeo"),
               ("/usr/bin/bootupctl", "./rootfs/usr/bin/bootupctl"),
-              ("/usr/bin/lxqt-panel", "./rootfs/usr/bin/lxqt-panel"), ("/usr/bin/pcmanfm-qt", "./rootfs/usr/bin/pcmanfm-qt"), ("/usr/bin/lxqt-notificationd", "./rootfs/usr/bin/lxqt-notificationd"), ("/usr/bin/qterminal", "./rootfs/usr/bin/qterminal"),
+              ("/usr/bin/lxqt-panel", "./rootfs/usr/bin/lxqt-panel"), ("/usr/bin/pcmanfm-qt", "./rootfs/usr/bin/pcmanfm-qt"), ("/usr/bin/lxqt-notificationd", "./rootfs/usr/bin/lxqt-notificationd"), ("/usr/bin/qterminal", "./rootfs/usr/bin/qterminal"), ("/usr/bin/vmtoolsd", "./rootfs/usr/bin/vmtoolsd"), ("/usr/bin/vmware-toolbox-cmd", "./rootfs/usr/bin/vmware-toolbox-cmd"), ("/usr/bin/vmhgfs-fuse", "./rootfs/usr/bin/vmhgfs-fuse"),
               ("/usr/libexec/bootupd", "./rootfs/usr/libexec/bootupd"),
               ("/usr/bin/composefs-info", "./rootfs/usr/bin/composefs-info"),
               ("/usr/libexec/podman/conmon", "./rootfs/usr/libexec/podman/conmon"),
@@ -411,7 +419,12 @@ jobs:
               for rd, _, fns in os.walk(qt_dst):
                   for fn in fns:
                       if fn.endswith(".so"): qt_sos.append(os.path.join(rd, fn))
-          for host_bin, dst_bin in pairs + [(x, x) for x in qt_sos]:
+          ovt_sos = []
+          if os.path.isdir("./rootfs/usr/lib64/open-vm-tools"):
+              for rd, _, fns in os.walk("./rootfs/usr/lib64/open-vm-tools"):
+                  for fn in fns:
+                      if fn.endswith(".so"): ovt_sos.append(os.path.join(rd, fn))
+          for host_bin, dst_bin in pairs + [(x, x) for x in qt_sos] + [(x, x) for x in ovt_sos]:
               if not os.path.isfile(host_bin):
                   continue
               out = subprocess.check_output(["ldd", host_bin], text=True)
@@ -453,7 +466,7 @@ jobs:
                       ["patchelf", "--force-rpath", "--set-rpath", "/opt/fedora-rt/lib64", fp],
                       check=False,
                   )
-          for fp in qt_sos:
+          for fp in qt_sos + ovt_sos:
               subprocess.run(["patchelf", "--force-rpath", "--set-rpath", "/opt/fedora-rt/lib64", fp], check=False)
           print(f"Bundled {len(copied)} Fedora 44 runtime libraries into {rt_lib}")
           PYEOF
@@ -508,7 +521,27 @@ jobs:
             echo "ERROR: Still missing shared libraries for labwc!"
             exit 1
           fi
-          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/bin/conmon /usr/bin/skopeo /usr/bin/bootupctl; do
+          cat << 'VMTSVC' > ./rootfs/etc/systemd/system/vmtoolsd.service
+          [Unit]
+          Description=Service for virtual machines hosted on VMware
+          Documentation=http://github.com/vmware/open-vm-tools
+          ConditionVirtualization=vmware
+          After=network-online.target
+
+          [Service]
+          ExecStart=/usr/bin/vmtoolsd
+          Restart=always
+          RestartSec=5
+
+          [Install]
+          WantedBy=multi-user.target
+          VMTSVC
+          sed -i 's/^          //' ./rootfs/etc/systemd/system/vmtoolsd.service
+          ln -sf /etc/systemd/system/vmtoolsd.service ./rootfs/etc/systemd/system/multi-user.target.wants/vmtoolsd.service
+          cp -af ./rootfs/etc/systemd/system/vmtoolsd.service ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
+          ln -sf /etc/systemd/system/vmtoolsd.service ./rootfs/usr/etc/systemd/system/multi-user.target.wants/vmtoolsd.service
+
+          for b in /usr/bin/bootc /usr/bin/podman /usr/bin/crun /usr/bin/conmon /usr/bin/skopeo /usr/bin/bootupctl /usr/bin/vmtoolsd /usr/bin/vmware-toolbox-cmd /usr/bin/vmhgfs-fuse; do
             chroot ./rootfs /opt/fedora-rt/lib64/ld-linux-x86-64.so.2 --list "$b" | grep -q "not found" && exit 1
           done
           mount -t proc proc ./rootfs/proc
