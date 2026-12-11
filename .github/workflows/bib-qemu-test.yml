@@ -119,8 +119,8 @@ jobs:
                 sleep 3
                 printf '\n' >&3
                 sleep 1
-                printf 'sleep 5; systemctl is-active dbus systemd-logind labwc; ls -la /run/user/0/; grep -aE 'labwc|lxqt-panel|pcmanfm-qt|lxqt-notificationd' /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' '\n' >&3
-                sleep 4
+                printf 'sleep 5; systemctl is-active dbus systemd-logind labwc; ls -la /run/user/0/; grep -aE "labwc|lxqt-panel|pcmanfm-qt|lxqt-notificationd" /proc/[0-9]*/cmdline 2>/dev/null | tr "\\0" " "; echo ""\n' >&3
+                sleep 8
                 break
               fi
               sleep 1
@@ -143,34 +143,3 @@ jobs:
 
           echo "=== Last 100 lines of QEMU serial console ==="
           tail -n 100 /tmp/qemu-serial.log
-# trigger run 1796893609
-# trigger run 1796899678
-# trigger run 1796901762
-# trigger run 1796902939
-# trigger run 1796904089
-# trigger run 1796906083
-# trigger run 1796907643
-# trigger run 1796909754
-# trigger run 1796911330
-# trigger run 1796912456
-# trigger run 1796931231
-# trigger run 1796932649
-# trigger run 1796933750
-# trigger run 1796935585
-# trigger run 1796936497
-# trigger run 1796937528
-# trigger run 1796938241
-# trigger run 1796940187
-# trigger run 1796968288
-# trigger run 1796969372
-# trigger run 1796970803
-# trigger run 1796972774
-# trigger run 1796975258
-# trigger run 1796976558
-# trigger run 1796977803
-# trigger run 1796978935
-# trigger run 1796980499
-# trigger run 1796981680
-# trigger run 1796982685
-# trigger run 1796985004
-# trigger run 1796986445
