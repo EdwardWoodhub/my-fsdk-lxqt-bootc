@@ -1,0 +1,70 @@
+name: Smoke Test SSHD Service & Connectivity
+
+on:
+  workflow_run:
+    workflows: ["Build my-fsdk-lxqt-bootc OCI Image"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  smoke-test-sshd:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:44
+      options: --privileged
+
+    steps:
+      - name: Install podman and openssh-clients for verification
+        run: dnf install -y podman openssh-clients
+
+      - name: Pull built OCI image
+        run: podman pull ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
+
+      - name: Verify sshd binaries, systemd units, config, and live handshake
+        run: |
+          podman run --rm --entrypoint /bin/bash ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest -ec '
+            set -x
+
+            # 1. 验证核心二进制与 dynamic linker 完整
+            test -x /usr/sbin/sshd
+            test -x /usr/bin/ssh-keygen
+            test -x /usr/libexec/openssh/sftp-server
+            /usr/sbin/sshd -V 2>&1 | grep -i OpenSSH
+
+            # 2. 验证配置文件与 systemd 自启配置就位
+            test -f /etc/ssh/sshd_config
+            test -f /etc/ssh/sshd_config.d/99-root-login.conf
+            test -f /etc/systemd/system/sshd.service
+            test -L /etc/systemd/system/multi-user.target.wants/sshd.service
+            test -f /usr/lib/sysusers.d/sshd.conf
+            test -f /usr/lib/tmpfiles.d/sshd.conf
+
+            # 3. 模拟开机前环境准备（创建隔离目录、用户、主机密钥）
+            mkdir -p /var/empty/sshd /run/sshd /etc/ssh
+            chmod 0711 /var/empty/sshd
+            grep -q "^sshd:" /etc/passwd || echo "sshd:x:74:74:Privilege-separated SSH:/var/empty/sshd:/sbin/nologin" >> /etc/passwd
+            for t in rsa ecdsa ed25519; do
+              [ -f /etc/ssh/ssh_host_${t}_key ] || ssh-keygen -t "$t" -f /etc/ssh/ssh_host_${t}_key -N ""
+            done
+
+            # 4. 校验 sshd 完整配置语法
+            /usr/sbin/sshd -t -f /etc/ssh/sshd_config
+
+            # 5. 后台拉起 sshd 并通过 ssh-keyscan 验证真实 TCP 22 端口与 SSH 协议握手
+            /usr/sbin/sshd -D -e -f /etc/ssh/sshd_config &
+            SSHD_PID=$!
+            trap "kill $SSHD_PID 2>/dev/null || true" EXIT
+
+            for i in $(seq 1 10); do
+              if ssh-keyscan -p 22 -T 2 127.0.0.1 2>/dev/null | grep -q "ssh-ed25519"; then
+                echo "SSHD handshake succeeded on attempt $i"
+                exit 0
+              fi
+              sleep 1
+            done
+
+            echo "ERROR: sshd failed to accept SSH connections on port 22"
+            exit 1
+          '
