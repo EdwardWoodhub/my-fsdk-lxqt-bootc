@@ -165,7 +165,7 @@ jobs:
 
           # 设置 root 密码 (root) 与空密码兼容 PAM 配置，并配置 tty1 + ttyS0 自动登录
           printf 'root:*:19000:0:99999:7:::\nnobody:*:19000:0:99999:7:::\n' > ./rootfs/etc/shadow
-          echo 'root:root' | chpasswd -R ./rootfs
+          echo 'root:root' | chpasswd -R "$(realpath ./rootfs)"
           chmod 0640 ./rootfs/etc/shadow
           mkdir -p ./rootfs/etc/pam.d ./rootfs/usr/etc/pam.d
           for pfile in login system-auth common-auth other; do
