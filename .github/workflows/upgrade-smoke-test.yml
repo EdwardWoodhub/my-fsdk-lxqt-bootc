@@ -1,0 +1,193 @@
+name: Smoke Test bootc Upgrade & Data Persistence
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/upgrade-smoke-test.yml"
+  workflow_run:
+    workflows: ["Build my-fsdk-lxqt-bootc OCI Image"]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  upgrade-persistence-test:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /mnt
+
+      - name: Install QEMU, Parted & Podman tools
+        run: |
+          for n in 1 2 3; do sudo apt-get update && break || sleep 5; done
+          sudo apt-get install -y --fix-missing --no-install-recommends qemu-system-x86 qemu-utils ovmf podman parted dosfstools e2fsprogs
+
+      - name: Prepare simulated old baseline & target latest images
+        env:
+          UPSTREAM_IMAGE: ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login -u "${{ github.actor }}" --password-stdin ghcr.io
+          sudo podman pull "$UPSTREAM_IMAGE"
+
+          # 基于最新镜像派生一个带旧版本标记的基准镜像（模拟历史版本）
+          mkdir -p /tmp/old-img
+          cat << 'DOCKERFILE' > /tmp/old-img/Containerfile
+          FROM ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest
+          RUN printf 'BASELINE_VERSION=v0.9.0-old\n' > /usr/lib/fsdk-baseline-marker && \
+              sed -i 's/PRETTY_NAME="\(.*\)"/PRETTY_NAME="\1 (Old Baseline v0.9.0)"/' /usr/lib/os-release || true
+          DOCKERFILE
+          sudo podman build -t localhost/my-fsdk-lxqt-bootc:old -f /tmp/old-img/Containerfile /tmp/old-img
+
+          # 启动本地 OCI Registry，并将真正的新版本推送上去供虚拟机内 bootc upgrade 拉取
+          # QEMU user-mode 网络中宿主机固定映射为 10.0.2.2
+          sudo podman run -d --name local-registry -p 5000:5000 docker.io/library/registry:2
+          sleep 2
+          sudo podman tag "$UPSTREAM_IMAGE" localhost:5000/my-fsdk-lxqt-bootc:latest
+          sudo podman push --tls-verify=false localhost:5000/my-fsdk-lxqt-bootc:latest
+
+      - name: Install old baseline image to raw disk and convert to QCOW2
+        run: |
+          sudo mkdir -p /mnt/out
+          RAW_IMG="/mnt/upgrade-disk.raw"
+          sudo truncate -s 10G "$RAW_IMG"
+
+          sudo parted -s "$RAW_IMG" mklabel gpt
+          sudo parted -s "$RAW_IMG" mkpart ESP fat32 1MiB 513MiB
+          sudo parted -s "$RAW_IMG" set 1 esp on
+          sudo parted -s "$RAW_IMG" mkpart root ext4 513MiB 100%
+
+          LOOP_DEV=$(sudo losetup --find --show --partscan "$RAW_IMG")
+          sudo udevadm settle || sleep 2
+          sudo mkfs.vfat -F 32 "${LOOP_DEV}p1"
+          sudo mkfs.ext4 -F -L root "${LOOP_DEV}p2"
+
+          sudo mkdir -p /mnt/target
+          sudo mount "${LOOP_DEV}p2" /mnt/target
+          sudo mkdir -p /mnt/target/boot/efi
+          sudo mount "${LOOP_DEV}p1" /mnt/target/boot/efi
+
+          # 安装旧版本镜像，并将后续升级目标指向宿主机本地仓库 10.0.2.2:5000
+          sudo podman run --rm --privileged \
+            --pid=host \
+            --security-opt label=disable \
+            -v /var/lib/containers:/var/lib/containers \
+            -v /dev:/dev \
+            -v /mnt/target:/target \
+            localhost/my-fsdk-lxqt-bootc:old \
+            bootc install to-filesystem \
+            --source-imgref "containers-storage:localhost/my-fsdk-lxqt-bootc:old" \
+            --target-imgref "docker://10.0.2.2:5000/my-fsdk-lxqt-bootc:latest" \
+            --generic-image \
+            --bootloader none \
+            --karg "console=ttyS0,115200" \
+            --karg "selinux=0" \
+            --karg "rw" \
+            /target
+
+          # 允许虚拟机内的 podman/ostree 访问 HTTP 本地测试仓库
+          sudo mkdir -p /mnt/target/etc/containers/registries.conf.d
+          printf '[[registry]]\nlocation = "10.0.2.2:5000"\ninsecure = true\n' | sudo tee /mnt/target/etc/containers/registries.conf.d/local-test.conf >/dev/null
+
+          # 安装 systemd-boot 引导载荷与 BLS 启动项
+          sudo mkdir -p /mnt/target/boot/efi/EFI/BOOT /mnt/target/boot/efi/EFI/systemd /mnt/target/boot/efi/loader
+          MNT_CTR=$(sudo podman create localhost/my-fsdk-lxqt-bootc:old)
+          sudo podman cp "$MNT_CTR:/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI" /mnt/target/boot/efi/EFI/BOOT/BOOTX64.EFI
+          sudo podman cp "$MNT_CTR:/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI" /mnt/target/boot/efi/EFI/systemd/systemd-bootx64.efi
+          sudo podman rm "$MNT_CTR"
+
+          printf 'default ostree-*\ntimeout 2\nconsole-mode max\neditor no\n' | sudo tee /mnt/target/boot/efi/loader/loader.conf >/dev/null
+          [ -d /mnt/target/boot/loader ] && sudo cp -a /mnt/target/boot/loader/* /mnt/target/boot/efi/loader/
+          if [ -d /mnt/target/boot/ostree ]; then
+            sudo mkdir -p /mnt/target/boot/efi/boot
+            sudo cp -a /mnt/target/boot/ostree /mnt/target/boot/efi/ostree
+            sudo cp -a /mnt/target/boot/ostree /mnt/target/boot/efi/boot/ostree
+          fi
+
+          sync
+          sudo umount -R /mnt/target
+          sudo losetup -d "$LOOP_DEV"
+
+          sudo qemu-img convert -f raw -O qcow2 -c "$RAW_IMG" /mnt/out/upgrade-test.qcow2
+          sudo rm -f "$RAW_IMG"
+          sudo chown -R "$USER:$USER" /mnt/out
+
+      - name: Boot old version, create user files, run bootc upgrade, reboot & verify persistence
+        run: |
+          QCOW2="/mnt/out/upgrade-test.qcow2"
+          test -f "$QCOW2"
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/OVMF_VARS_UPG.fd
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+
+          rm -f /tmp/upg-serial.log /tmp/upg-in /tmp/upg-done
+          mkfifo /tmp/upg-in
+
+          (
+            exec 3>/tmp/upg-in
+            # 阶段 1：等待首次启动（旧版本）自动登录
+            for i in $(seq 1 240); do
+              if grep -q "fsdk-lxqt-bootc login: root (automatic login)" /tmp/upg-serial.log 2>/dev/null; then
+                sleep 3
+                printf '\n' >&3
+                sleep 1
+                # 检查旧版本标记 -> 写入 /var/home 与 /root 用户数据及 /etc 配置 -> 执行 bootc upgrade -> 同步更新 ESP BLS 条目并重启
+                printf 'set -e; echo "=== STAGE 1: OLD BASELINE ==="; cat /usr/lib/fsdk-baseline-marker; mkdir -p /var/home/testuser /root/persist_dir; dd if=/dev/urandom of=/var/home/testuser/user_payload.bin bs=1M count=4 status=none; echo "important-user-data-2026" > /root/persist_dir/notes.txt; sha256sum /var/home/testuser/user_payload.bin /root/persist_dir/notes.txt > /var/home/testuser/expected.sha256; echo "CUSTOM_USER_SETTING=preserved" > /etc/custom-user-app.conf; bootc upgrade; cp -a /boot/loader/entries/* /boot/efi/loader/entries/ 2>/dev/null || true; cp -a /boot/ostree/* /boot/efi/ostree/ 2>/dev/null || true; cp -a /boot/ostree/* /boot/efi/boot/ostree/ 2>/dev/null || true; sync; echo "=== REBOOTING INTO NEW DEPLOYMENT ==="; reboot\n' >&3
+                break
+              fi
+              sleep 1
+            done
+
+            # 阶段 2：等待重启进入新 deployment 后的第二次自动登录
+            for i in $(seq 1 300); do
+              COUNT=$(grep -c "fsdk-lxqt-bootc login: root (automatic login)" /tmp/upg-serial.log 2>/dev/null || true)
+              if [ "$COUNT" -ge 2 ]; then
+                sleep 5
+                printf '\n' >&3
+                sleep 1
+                printf 'echo "=== STAGE 2: POST-UPGRADE VERIFICATION ==="; test ! -f /usr/lib/fsdk-baseline-marker && echo "MARKER_REMOVED_OK" || echo "MARKER_STILL_EXISTS_FAIL"; bootc status; sha256sum -c /var/home/testuser/expected.sha256 && echo "USER_FILES_INTACT_OK" || echo "USER_FILES_CORRUPTED_FAIL"; grep -q "CUSTOM_USER_SETTING=preserved" /etc/custom-user-app.conf && echo "ETC_CONFIG_INTACT_OK" || echo "ETC_CONFIG_LOST_FAIL"; systemctl is-active dbus systemd-logind labwc; echo "=== ALL_UPGRADE_CHECKS_FINISHED ==="\n' >&3
+                sleep 4
+                touch /tmp/upg-done
+                break
+              fi
+              sleep 1
+            done
+          ) &
+          WATCH_PID=$!
+
+          # 带 user-mode 网络启动 QEMU（使 10.0.2.2:5000 可访问宿主机本地 Registry）
+          timeout 480s stdbuf -oL qemu-system-x86_64 \
+            -machine q35,accel=kvm:tcg \
+            -cpu max \
+            -m 3072 \
+            -smp 2 \
+            -nographic \
+            -monitor none \
+            -netdev user,id=net0 \
+            -device virtio-net-pci,netdev=net0 \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive if=pflash,format=raw,file=/tmp/OVMF_VARS_UPG.fd \
+            -drive file="$QCOW2",if=virtio,format=qcow2 \
+            -serial stdio < /tmp/upg-in | tee /tmp/upg-serial.log &
+          QEMU_PID=$!
+
+          for i in $(seq 1 480); do
+            [ -f /tmp/upg-done ] && break
+            kill -0 $QEMU_PID 2>/dev/null || break
+            sleep 1
+          done
+          kill $QEMU_PID $WATCH_PID 2>/dev/null || true
+
+          echo "=== Upgrade & Persistence Serial Log Tail ==="
+          tail -n 120 /tmp/upg-serial.log
+
+          # 强断言：必须全部命中四项核心成功标记
+          grep -q "BASELINE_VERSION=v0.9.0-old" /tmp/upg-serial.log
+          grep -q "MARKER_REMOVED_OK" /tmp/upg-serial.log
+          grep -q "USER_FILES_INTACT_OK" /tmp/upg-serial.log
+          grep -q "ETC_CONFIG_INTACT_OK" /tmp/upg-serial.log
