@@ -83,13 +83,17 @@ jobs:
             localhost/my-fsdk-lxqt-bootc:old \
             bootc install to-filesystem \
             --source-imgref "containers-storage:localhost/my-fsdk-lxqt-bootc:old" \
-            --target-imgref "docker://10.0.2.2:5000/my-fsdk-lxqt-bootc:latest" \
+            --target-imgref "10.0.2.2:5000/my-fsdk-lxqt-bootc:latest" \
             --generic-image \
             --bootloader none \
             --karg "console=ttyS0,115200" \
             --karg "selinux=0" \
             --karg "rw" \
             /target
+
+          # bootc install 完成后会把 /target 设为只读，重新挂载为 rw 以便写入配置与引导文件
+          sudo mount -o remount,rw /mnt/target
+          sudo mount -o remount,rw /mnt/target/boot/efi
 
           # 允许虚拟机内的 podman/ostree 访问 HTTP 本地测试仓库
           sudo mkdir -p /mnt/target/etc/containers/registries.conf.d
