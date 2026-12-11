@@ -73,7 +73,9 @@ jobs:
           depmod -b ./rootfs "${KVER}"
           mkdir -p /lib/modules
           ln -sfn "$(pwd)/rootfs/usr/lib/modules/${KVER}" "/lib/modules/${KVER}"
-          dracut --force --no-hostonly --omit "systemd systemd-initrd dracut-systemd" --add "ostree" --add-drivers "overlay virtio_blk virtio_pci virtio_scsi sd_mod ext4" \
+          printf '#!/bin/sh\n/usr/lib/ostree/ostree-prepare-root /sysroot\n' > /tmp/50-ostree-prepare-root.sh
+          chmod 0755 /tmp/50-ostree-prepare-root.sh
+          dracut --force --no-hostonly --omit "systemd systemd-initrd dracut-systemd" --add "ostree" --include "/tmp/50-ostree-prepare-root.sh" "/lib/dracut/hooks/pre-pivot/50-ostree-prepare-root.sh" --add-drivers "overlay virtio_blk virtio_pci virtio_scsi sd_mod ext4" \
             --include "./rootfs/usr/lib/ostree/prepare-root.conf" "/usr/lib/ostree/prepare-root.conf" \
             --kver "${KVER}" --kmoddir "./rootfs/usr/lib/modules/${KVER}" \
             "./rootfs/usr/lib/modules/${KVER}/initramfs.img"
