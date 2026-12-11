@@ -398,13 +398,14 @@ jobs:
           ]
 
           copied = set()
+          qt_sos = []
           qt_dst = "./rootfs/opt/fedora-rt/qt6/plugins"
           if os.path.isdir("/usr/lib64/qt6/plugins"):
               shutil.copytree("/usr/lib64/qt6/plugins", qt_dst, dirs_exist_ok=True)
               for rd, _, fns in os.walk(qt_dst):
                   for fn in fns:
-                      if fn.endswith(".so"): pairs.append((os.path.join(rd, fn), os.path.join(rd, fn)))
-          for host_bin, dst_bin in pairs:
+                      if fn.endswith(".so"): qt_sos.append(os.path.join(rd, fn))
+          for host_bin, dst_bin in pairs + [(x, x) for x in qt_sos]:
               if not os.path.isfile(host_bin):
                   continue
               out = subprocess.check_output(["ldd", host_bin], text=True)
@@ -446,6 +447,8 @@ jobs:
                       ["patchelf", "--force-rpath", "--set-rpath", "/opt/fedora-rt/lib64", fp],
                       check=False,
                   )
+          for fp in qt_sos:
+              subprocess.run(["patchelf", "--force-rpath", "--set-rpath", "/opt/fedora-rt/lib64", fp], check=False)
           print(f"Bundled {len(copied)} Fedora 44 runtime libraries into {rt_lib}")
           PYEOF
 
