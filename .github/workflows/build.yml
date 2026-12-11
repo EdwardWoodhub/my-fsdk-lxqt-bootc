@@ -218,12 +218,29 @@ jobs:
           sed -i 's/^          //' ./rootfs/etc/systemd/system/dbus.service
           ln -sf /etc/systemd/system/dbus.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus.service
 
-          # 启用 ostree-remount 确保 /var 可写，同时为 systemd-logind 添加只读根兼容 drop-in 避免 StateDirectory EROFS
-          mkdir -p ./rootfs/etc/systemd/system/local-fs.target.wants ./rootfs/etc/systemd/system/systemd-logind.service.d
+          # 启用 ostree-remount 确保 /var 可写，并覆写 systemd-logind.service 去除只读根下触发 EROFS 的命名空间挂载隔离
+          mkdir -p ./rootfs/etc/systemd/system/local-fs.target.wants
+          rm -rf ./rootfs/etc/systemd/system/systemd-logind.service.d
           if [ -f ./rootfs/usr/lib/systemd/system/ostree-remount.service ]; then
             ln -sf /usr/lib/systemd/system/ostree-remount.service ./rootfs/etc/systemd/system/local-fs.target.wants/ostree-remount.service
           fi
-          printf '[Unit]\nAfter=dbus.service\nRequires=dbus.service\n\n[Service]\nStateDirectory=\nReadWritePaths=\nProtectSystem=no\n' > ./rootfs/etc/systemd/system/systemd-logind.service.d/override.conf
+          cat << 'LOGINDSVC' > ./rootfs/etc/systemd/system/systemd-logind.service
+          [Unit]
+          Description=User Login Management
+          After=dbus.service ostree-remount.service systemd-user-sessions.service
+          Requires=dbus.service
+          Wants=ostree-remount.service
+
+          [Service]
+          Type=dbus
+          BusName=org.freedesktop.login1
+          ExecStart=/usr/lib/systemd/systemd-logind
+          Restart=always
+          RestartSec=1
+          RuntimeDirectory=systemd/sessions systemd/seats systemd/users systemd/inhibit systemd/shutdown
+          RuntimeDirectoryPreserve=yes
+          LOGINDSVC
+          sed -i 's/^          //' ./rootfs/etc/systemd/system/systemd-logind.service
           cp -a ./rootfs/etc/systemd/system/* ./rootfs/usr/etc/systemd/system/ 2>/dev/null || true
 
           # 配置 tty1 与 serial-getty@ttyS0 自动登录，并在 tty1 登录后自动拉起 labwc + LXQt
