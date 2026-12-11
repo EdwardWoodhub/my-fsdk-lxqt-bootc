@@ -197,13 +197,11 @@ jobs:
                    ./rootfs/etc/systemd/system/graphical.target.wants
           rm -rf ./rootfs/usr/lib/systemd/system/systemd-logind.service.d ./rootfs/etc/systemd/system/systemd-logind.service.d
           ln -sf /dev/null ./rootfs/etc/systemd/system/systemd-firstboot.service
-          ln -sf /dev/null ./rootfs/etc/systemd/system/getty@tty1.service
           ln -sf /etc/systemd/system/ostree-remount.service ./rootfs/etc/systemd/system/local-fs.target.wants/ostree-remount.service
           ln -sf /etc/systemd/system/dbus.socket ./rootfs/etc/systemd/system/sockets.target.wants/dbus.socket
           ln -sf /etc/systemd/system/dbus.service ./rootfs/etc/systemd/system/multi-user.target.wants/dbus.service
           ln -sf /etc/systemd/system/systemd-logind.service ./rootfs/etc/systemd/system/multi-user.target.wants/systemd-logind.service
           ln -sf /etc/systemd/system/vmtoolsd.service ./rootfs/etc/systemd/system/multi-user.target.wants/vmtoolsd.service
-          ln -sf /etc/systemd/system/labwc.service ./rootfs/etc/systemd/system/graphical.target.wants/labwc.service
 
           if [ ! -f ./rootfs/usr/share/dbus-1/system.conf ]; then
             mkdir -p ./rootfs/usr/share/dbus-1/system.d ./rootfs/etc/dbus-1/system.d

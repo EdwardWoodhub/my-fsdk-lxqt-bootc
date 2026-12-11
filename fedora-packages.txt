@@ -36,3 +36,5 @@ iproute
 openssh-server
 openssh-clients
 which
+lxqt-session
+procps-ng
