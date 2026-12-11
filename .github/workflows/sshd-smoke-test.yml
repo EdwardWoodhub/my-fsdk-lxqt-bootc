@@ -34,9 +34,10 @@ jobs:
             test -L /etc/systemd/system/multi-user.target.wants/sshd.service
             test -f /usr/lib/sysusers.d/sshd.conf
             test -f /usr/lib/tmpfiles.d/sshd.conf
+            test -d /usr/share/empty.sshd
 
             # 3. 模拟开机前环境准备（创建隔离目录、用户、主机密钥）
-            test -d /usr/share/empty.sshd && mkdir -p /run/sshd /etc/ssh
+            mkdir -p /run/sshd /etc/ssh
             grep -q "^sshd:" /etc/passwd || echo "sshd:x:74:74:Privilege-separated SSH:/usr/share/empty.sshd:/sbin/nologin" >> /etc/passwd
             for t in rsa ecdsa ed25519; do
               [ -f /etc/ssh/ssh_host_${t}_key ] || ssh-keygen -t "$t" -f /etc/ssh/ssh_host_${t}_key -N ""
@@ -45,14 +46,15 @@ jobs:
             # 4. 校验 sshd 完整配置语法
             /usr/sbin/sshd -t -f /etc/ssh/sshd_config
 
-            # 5. 后台拉起 sshd 并通过 ssh-keyscan 验证真实 TCP 22 端口与 SSH 协议握手
+            # 5. 确保回环接口 UP 并后台拉起 sshd 验证真实 TCP 22 端口与 SSH 协议横幅
+            ip link set lo up 2>/dev/null || true
             /usr/sbin/sshd -D -e -f /etc/ssh/sshd_config &
             SSHD_PID=$!
             trap "kill $SSHD_PID 2>/dev/null || true" EXIT
 
             for i in $(seq 1 10); do
-              if ssh-keyscan -p 22 -T 2 127.0.0.1 2>/dev/null | grep -q "ssh-ed25519"; then
-                echo "SSHD handshake succeeded on attempt $i"
+              if BANNER=$(timeout 2 bash -c "exec 3<>/dev/tcp/127.0.0.1/22 && head -n 1 <&3" 2>/dev/null) && echo "$BANNER" | grep -q "SSH-2.0-OpenSSH"; then
+                echo "SSHD handshake banner verified on attempt $i: $BANNER"
                 exit 0
               fi
               sleep 1
