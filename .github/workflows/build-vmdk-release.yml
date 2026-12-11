@@ -43,7 +43,7 @@ jobs:
           sudo mkdir -p /mnt/out
           RAW_IMG="/mnt/fsdk-lxqt.raw"
           VMDK_IMG="/mnt/out/fsdk-lxqt-bootc.vmdk"
-          sudo truncate -s 10G "$RAW_IMG"
+          sudo truncate -s 200G "$RAW_IMG"
 
           # 1. 创建 GPT 分区表: 1=512MiB ESP, 2=ext4 Root
           sudo parted -s "$RAW_IMG" mklabel gpt
