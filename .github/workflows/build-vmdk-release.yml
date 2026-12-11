@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/build-vmdk-release.yml"
   workflow_run:
-    workflows: ["Build my-fsdk-lxqt-bootc OCI Image"]
+    workflows: ["Smoke Test bootc Upgrade & Data Persistence"]
     types: [completed]
   workflow_dispatch:
 
