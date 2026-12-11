@@ -5,10 +5,14 @@ on:
     branches: [ main ]
     paths:
       - ".github/workflows/bib-qemu-test.yml"
+  workflow_run:
+    workflows: ["Build my-fsdk-lxqt-bootc OCI Image"]
+    types: [completed]
   workflow_dispatch:
 
 jobs:
   bib-and-qemu:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

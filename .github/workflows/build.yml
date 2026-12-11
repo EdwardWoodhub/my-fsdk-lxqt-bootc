@@ -285,7 +285,8 @@ jobs:
           Environment=XDG_SEAT=seat0
           Environment=XDG_VTNR=1
           Environment=LD_LIBRARY_PATH=/usr/lib:/usr/lib64:/usr/lib/x86_64-linux-gnu
-                    Environment=WLR_LIBINPUT_NO_DEVICES=1
+                    Environment=WLR_BACKENDS=drm,libinput,headless
+          Environment=WLR_LIBINPUT_NO_DEVICES=1
           Environment=QT_QPA_PLATFORM=wayland
           Environment=QT_PLUGIN_PATH=/opt/fedora-rt/qt6/plugins
           Environment=XDG_CURRENT_DESKTOP=LXQt
