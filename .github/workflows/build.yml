@@ -188,6 +188,11 @@ jobs:
             ln -sf /etc/ssl/certs/ca-certificates.crt ./rootfs/etc/pki/tls/certs/ca-bundle.crt
           fi
           chmod 1777 ./rootfs/tmp
+          mkdir -p ./rootfs/usr/share/empty.sshd
+          chown -R 0:0 ./rootfs/usr/share/empty.sshd ./rootfs/etc/ssh ./rootfs/etc/systemd/system/sshd.service ./rootfs/usr/lib/sysusers.d/sshd.conf ./rootfs/usr/lib/tmpfiles.d/sshd.conf
+          chmod 0711 ./rootfs/usr/share/empty.sshd
+          chmod 0755 ./rootfs/etc/ssh ./rootfs/etc/ssh/sshd_config.d
+          chmod 0644 ./rootfs/etc/ssh/sshd_config ./rootfs/etc/ssh/sshd_config.d/*.conf ./rootfs/etc/systemd/system/sshd.service ./rootfs/usr/lib/sysusers.d/sshd.conf ./rootfs/usr/lib/tmpfiles.d/sshd.conf
           chmod 0700 ./rootfs/var/roothome
           rm -rf ./rootfs/root && ln -sfn var/roothome ./rootfs/root
           printf 'if [ "$(tty)" = "/dev/tty1" ] && [ -z "$WAYLAND_DISPLAY" ]; then\n  export XDG_RUNTIME_DIR=/run/user/0\n  mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"\n  exec labwc\nfi\n' > ./rootfs/var/roothome/.bash_profile

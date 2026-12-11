@@ -36,9 +36,8 @@ jobs:
             test -f /usr/lib/tmpfiles.d/sshd.conf
 
             # 3. 模拟开机前环境准备（创建隔离目录、用户、主机密钥）
-            mkdir -p /var/empty/sshd /run/sshd /etc/ssh
-            chmod 0711 /var/empty/sshd
-            grep -q "^sshd:" /etc/passwd || echo "sshd:x:74:74:Privilege-separated SSH:/var/empty/sshd:/sbin/nologin" >> /etc/passwd
+            test -d /usr/share/empty.sshd && mkdir -p /run/sshd /etc/ssh
+            grep -q "^sshd:" /etc/passwd || echo "sshd:x:74:74:Privilege-separated SSH:/usr/share/empty.sshd:/sbin/nologin" >> /etc/passwd
             for t in rsa ecdsa ed25519; do
               [ -f /etc/ssh/ssh_host_${t}_key ] || ssh-keygen -t "$t" -f /etc/ssh/ssh_host_${t}_key -N ""
             done
