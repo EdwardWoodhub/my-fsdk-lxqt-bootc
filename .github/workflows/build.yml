@@ -195,7 +195,7 @@ jobs:
           chmod 0644 ./rootfs/etc/ssh/sshd_config ./rootfs/etc/ssh/sshd_config.d/*.conf ./rootfs/etc/systemd/system/sshd.service ./rootfs/usr/lib/sysusers.d/sshd.conf ./rootfs/usr/lib/tmpfiles.d/sshd.conf
           chmod 0700 ./rootfs/var/roothome
           rm -rf ./rootfs/root && ln -sfn var/roothome ./rootfs/root
-          printf 'if [ "$(tty)" = "/dev/tty1" ] && [ -z "$WAYLAND_DISPLAY" ]; then\n  export XDG_RUNTIME_DIR=/run/user/0\n  mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"\n  exec labwc\nfi\n' > ./rootfs/var/roothome/.bash_profile
+          cp -a ./overlay/var/roothome/.bash_profile ./rootfs/var/roothome/.bash_profile
 
           touch ./rootfs/etc/passwd ./rootfs/etc/group
           grep -q '^root:' ./rootfs/etc/passwd || echo 'root:x:0:0:root:/root:/bin/bash' >> ./rootfs/etc/passwd
@@ -233,6 +233,9 @@ jobs:
           fi
 
           mkdir -p ./rootfs/usr/etc/pam.d ./rootfs/usr/etc/systemd/system
+          ldconfig -r ./rootfs
+          mkdir -p ./rootfs/var/cache/fontconfig
+          chroot ./rootfs /usr/bin/fc-cache -fv || true
           cp -af ./rootfs/etc/. ./rootfs/usr/etc/
 
           # 构建期完整性校验

@@ -45,3 +45,10 @@ strace
 findutils
 grep
 tar
+fontconfig
+dejavu-sans-fonts
+liberation-sans-fonts
+google-noto-sans-cjk-sc-fonts
+adwaita-icon-theme
+lxqt-themes
+hicolor-icon-theme

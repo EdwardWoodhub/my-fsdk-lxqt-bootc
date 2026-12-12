@@ -1,9 +1,16 @@
 if [ "$(tty)" = "/dev/tty1" ] && [ -z "$WAYLAND_DISPLAY" ]; then
   export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-  mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+  mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"
+  rm -f "$XDG_RUNTIME_DIR"/wayland-*
+  export LANG=C.UTF-8
   export XDG_CURRENT_DESKTOP=LXQt
+  export XDG_SESSION_TYPE=wayland
   export QT_QPA_PLATFORM=wayland
   export QT_PLUGIN_PATH=/opt/fedora-rt/qt6/plugins
+  export XDG_DATA_DIRS="/usr/local/share:/usr/share:/opt/fedora-rt/share"
+  export XDG_CONFIG_DIRS="/etc/xdg:/opt/fedora-rt/etc/xdg"
   export WLR_RENDERER=pixman
-  exec dbus-run-session labwc -s startlxqt
+  export WLR_NO_HARDWARE_CURSORS=1
+  export WLR_DRM_NO_ATOMIC=1
+  exec dbus-run-session labwc
 fi
