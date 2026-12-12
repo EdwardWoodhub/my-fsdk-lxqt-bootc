@@ -7,5 +7,8 @@ Before=reboot.target shutdown.target umount.target
 After=systemd-remount-fs.service local-fs.target
 
 [Service]
-Type=notify
-ExecStart=/usr/bin/ostree admin finalize-staged --hold
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/bin/ostree admin finalize-staged
+ExecStopPost=/bin/sh -c 'if [ -d /boot/efi/loader/entries ]; then rm -f /boot/efi/loader/entries/ostree-*.conf && cp -rf /boot/loader/entries/*.conf /boot/efi/loader/entries/ && cp -rf /boot/ostree /boot/efi/ && sync; fi'
