@@ -1,0 +1,10 @@
+[Unit]
+Description=OSTree Finalize Staged Deployment Path
+DefaultDependencies=no
+Before=paths.target
+
+[Path]
+PathExists=/run/ostree/staged-deployment
+
+[Install]
+WantedBy=paths.target

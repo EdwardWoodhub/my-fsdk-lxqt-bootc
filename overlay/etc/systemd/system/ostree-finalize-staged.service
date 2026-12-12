@@ -1,0 +1,11 @@
+[Unit]
+Description=OSTree Finalize Staged Deployment
+Documentation=man:ostree(1)
+DefaultDependencies=no
+Conflicts=reboot.target
+Before=reboot.target shutdown.target umount.target
+After=systemd-remount-fs.service local-fs.target
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/ostree admin finalize-staged --hold
