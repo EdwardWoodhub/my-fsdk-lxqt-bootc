@@ -57,13 +57,24 @@ jobs:
           ACR_REGISTRY: ${{ secrets.ALIYUN_ACR_REGISTRY }}
           ACR_NAMESPACE: ${{ secrets.ALIYUN_ACR_NAMESPACE }}
         run: |
+          TARGET_SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
+          SHORT_SHA="${TARGET_SHA::7}"
+          VERSION_TAG=$(skopeo list-tags "docker://ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc" | python3 -c "import sys, json; tags=[t for t in json.load(sys.stdin).get('Tags', []) if t.endswith('-${SHORT_SHA}')]; print(sorted(tags)[-1] if tags else '')")
+          if [ -z "$VERSION_TAG" ]; then
+            VERSION_TAG="$(date -u +%Y%m%d)-${SHORT_SHA}"
+          fi
+
           DEST_IMAGE="docker://${ACR_REGISTRY}/${ACR_NAMESPACE}/my-fsdk-lxqt-bootc:latest"
+          DEST_VERSIONED="docker://${ACR_REGISTRY}/${ACR_NAMESPACE}/my-fsdk-lxqt-bootc:${VERSION_TAG}"
           skopeo copy --all --image-parallel-copies=6 --retry-times 5 \
             "oci:/tmp/oci-image:latest" \
             "$DEST_IMAGE"
+          skopeo copy --all --image-parallel-copies=6 --retry-times 5 \
+            "oci:/tmp/oci-image:latest" \
+            "$DEST_VERSIONED"
           echo "### Aliyun ACR Sync Summary" >> "$GITHUB_STEP_SUMMARY"
           echo "- **Source**: \`ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Target**: \`${ACR_REGISTRY}/${ACR_NAMESPACE}/my-fsdk-lxqt-bootc:latest\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Targets**: \`${ACR_REGISTRY}/${ACR_NAMESPACE}/my-fsdk-lxqt-bootc:latest\`, \`:${VERSION_TAG}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report skipped sync when up-to-date
         if: steps.check.outputs.should_sync != 'true'

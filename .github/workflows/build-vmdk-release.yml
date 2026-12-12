@@ -110,10 +110,28 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          TARGET_SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
+          SHORT_SHA="${TARGET_SHA::7}"
+          IMG_TAG=$(skopeo list-tags "docker://ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc" 2>/dev/null | python3 -c "import sys, json; tags=[t for t in json.load(sys.stdin).get('Tags', []) if t.endswith('-${SHORT_SHA}')]; print(sorted(tags)[-1] if tags else '')" || true)
+          if [ -n "$IMG_TAG" ]; then
+            VERSION_TAG="vmdk-${IMG_TAG}"
+          else
+            VERSION_TAG="vmdk-$(date -u +%Y%m%d)-${SHORT_SHA}"
+          fi
+
+          # 1) 发布带日期与 Commit SHA 的不可变历史存档 Release
+          gh release delete "$VERSION_TAG" --repo "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$VERSION_TAG" --repo "${{ github.repository }}" --target main \
+            /mnt/out/fsdk-lxqt-bootc.vmdk \
+            /mnt/out/fsdk-lxqt-bootc.vmdk.sha256 \
+            --title "Freedesktop SDK + LXQt + labwc (${VERSION_TAG})" \
+            --notes "Immutable VMware VMDK snapshot (\`${VERSION_TAG}\`) built from \`ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest\`. Configure VM firmware as **UEFI** (Secure Boot disabled) and enable **Accelerate 3D graphics**."
+
+          # 2) 更新滚动标签 vmdk-latest 指向最新构建
           TAG="vmdk-latest"
           gh release delete "$TAG" --repo "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" --repo "${{ github.repository }}" --target main \
             /mnt/out/fsdk-lxqt-bootc.vmdk \
             /mnt/out/fsdk-lxqt-bootc.vmdk.sha256 \
-            --title "Freedesktop SDK + LXQt + labwc (VMware VMDK)" \
-            --notes "UEFI-bootable VMware VMDK image built from \`ghcr.io/edwardwoodhub/my-fsdk-lxqt-bootc:latest\`. Configure VM firmware as **UEFI** (Secure Boot disabled) and enable **Accelerate 3D graphics**."
+            --title "Freedesktop SDK + LXQt + labwc (VMware VMDK - Latest)" \
+            --notes "Latest rolling UEFI-bootable VMware VMDK image (snapshot: \`${VERSION_TAG}\`). Configure VM firmware as **UEFI** (Secure Boot disabled) and enable **Accelerate 3D graphics**."
