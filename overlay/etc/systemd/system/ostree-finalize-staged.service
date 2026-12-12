@@ -11,4 +11,4 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/true
 ExecStop=/usr/bin/ostree admin finalize-staged
-ExecStopPost=/bin/sh -c 'if [ -d /boot/efi/loader/entries ]; then rm -f /boot/efi/loader/entries/ostree-*.conf && cp -rf /boot/loader/entries/*.conf /boot/efi/loader/entries/ && cp -rf /boot/ostree /boot/efi/ && sync; fi'
+ExecStopPost=/bin/sh -c 'if [ -d /boot/efi/loader/entries ]; then rm -f /boot/efi/loader/entries/ostree-*.conf && cp -rf /boot/loader/entries/*.conf /boot/efi/loader/entries/ && mkdir -p /boot/efi/boot && cp -rf /boot/ostree /boot/efi/boot/ && sync; fi'
