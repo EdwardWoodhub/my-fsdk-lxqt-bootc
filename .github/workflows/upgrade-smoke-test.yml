@@ -106,7 +106,7 @@ jobs:
           sudo podman cp "$MNT_CTR:/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI" /mnt/target/boot/efi/EFI/systemd/systemd-bootx64.efi
           sudo podman rm "$MNT_CTR"
 
-          printf 'default ostree-*\ntimeout 2\nconsole-mode max\neditor no\n' | sudo tee /mnt/target/boot/efi/loader/loader.conf >/dev/null
+          printf 'default ostree-*\ntimeout 10\nconsole-mode max\neditor no\n' | sudo tee /mnt/target/boot/efi/loader/loader.conf >/dev/null
           [ -d /mnt/target/boot/loader ] && sudo cp -a /mnt/target/boot/loader/* /mnt/target/boot/efi/loader/
           if [ -d /mnt/target/boot/ostree ]; then
             sudo mkdir -p /mnt/target/boot/efi/boot
