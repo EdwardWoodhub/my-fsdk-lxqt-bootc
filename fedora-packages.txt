@@ -78,7 +78,7 @@ tmux
 e2fsprogs
 dosfstools
 parted
-gptfdisk
+gdisk
 pciutils
 usbutils
 smartmontools
