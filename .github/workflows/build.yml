@@ -237,6 +237,14 @@ jobs:
             sed 's|<type>system</type>|<type>session</type>|; s|<user>messagebus</user>||; s|<fork/>||; s|<pidfile>/run/dbus/pid</pidfile>||; s|/run/dbus/system_bus_socket|/tmp/dbus-session-fallback|; s|system.d|session.d|g' ./rootfs/usr/share/dbus-1/system.conf > ./rootfs/usr/share/dbus-1/session.conf
           fi
 
+          touch ./rootfs/etc/ld.so.conf
+          for d in /usr/lib /usr/lib64 /usr/local/lib /usr/local/lib64; do
+            grep -qxF "$d" ./rootfs/etc/ld.so.conf || echo "$d" >> ./rootfs/etc/ld.so.conf
+          done
+          grep -qxF "include /etc/ld.so.conf.d/*.conf" ./rootfs/etc/ld.so.conf || echo "include /etc/ld.so.conf.d/*.conf" >> ./rootfs/etc/ld.so.conf
+          mkdir -p ./rootfs/etc/systemd/system/getty.target.wants
+          ln -sf /usr/lib/systemd/system/getty@.service ./rootfs/etc/systemd/system/getty.target.wants/getty@tty1.service
+
           mkdir -p ./rootfs/usr/etc/pam.d ./rootfs/usr/etc/systemd/system
           ldconfig -r ./rootfs
           mkdir -p ./rootfs/var/cache/fontconfig
