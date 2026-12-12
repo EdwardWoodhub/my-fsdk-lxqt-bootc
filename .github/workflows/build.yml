@@ -9,6 +9,7 @@ on:
       - ".github/workflows/build-vmdk-release.yml"
       - ".github/workflows/upgrade-smoke-test.yml"
       - ".github/workflows/sshd-smoke-test.yml"
+      - ".github/workflows/sync-acr.yml"
       - "**/*.md"
   workflow_dispatch:
 
