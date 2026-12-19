@@ -1,0 +1,16 @@
+#!/bin/sh
+MODES=""
+for f in /sys/class/drm/card*-Virtual-1/modes; do
+  [ -r "$f" ] && MODES="$f" && break
+done
+[ -n "$MODES" ] || exit 0
+i=0
+while [ "$i" -lt 50 ]; do
+  first=$(head -n 1 "$MODES" 2>/dev/null)
+  if [ -n "$first" ] && [ "$first" != "1280x800" ]; then
+    exit 0
+  fi
+  sleep 0.2
+  i=$((i + 1))
+done
+exit 0
