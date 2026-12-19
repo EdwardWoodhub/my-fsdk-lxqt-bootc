@@ -1,16 +1,28 @@
 #!/bin/sh
-MODES=""
-for f in /sys/class/drm/card*-Virtual-1/modes; do
-  [ -r "$f" ] && MODES="$f" && break
+CONN=""
+for f in /sys/class/drm/card*-Virtual-1; do
+  [ -r "$f/modes" ] && CONN="$f" && break
 done
-[ -n "$MODES" ] || exit 0
+[ -n "$CONN" ] || exit 0
 i=0
-while [ "$i" -lt 50 ]; do
-  first=$(head -n 1 "$MODES" 2>/dev/null)
+while [ "$i" -lt 25 ]; do
+  first=""
+  IFS= read -r first < "$CONN/modes" 2>/dev/null
   if [ -n "$first" ] && [ "$first" != "1280x800" ]; then
+    command -v logger >/dev/null 2>&1 && logger -t wait-vmwgfx-mode "ready after ${i}x0.2s: $first"
     exit 0
+  fi
+  if [ -w "$CONN/status" ]; then
+    echo detect > "$CONN/status" 2>/dev/null || true
+    first=""
+    IFS= read -r first < "$CONN/modes" 2>/dev/null
+    if [ -n "$first" ] && [ "$first" != "1280x800" ]; then
+      command -v logger >/dev/null 2>&1 && logger -t wait-vmwgfx-mode "ready after ${i}x0.2s (detect): $first"
+      exit 0
+    fi
   fi
   sleep 0.2
   i=$((i + 1))
 done
+command -v logger >/dev/null 2>&1 && logger -t wait-vmwgfx-mode "timeout after 5s (last=${first:-empty})"
 exit 0
