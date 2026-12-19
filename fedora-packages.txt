@@ -52,6 +52,10 @@ google-noto-sans-cjk-sc-fonts
 adwaita-icon-theme
 lxqt-themes
 hicolor-icon-theme
+dejavu-sans-mono-fonts
+shared-mime-info
+lximage-qt
+wlr-randr
 papirus-icon-theme
 fastfetch
 

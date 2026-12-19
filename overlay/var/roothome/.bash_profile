@@ -13,5 +13,5 @@ if [ "$(tty)" = "/dev/tty1" ] && [ -z "$WAYLAND_DISPLAY" ]; then
   export WLR_RENDERER=pixman
   export WLR_NO_HARDWARE_CURSORS=1
   export WLR_DRM_NO_ATOMIC=1
-  exec dbus-run-session labwc
+  exec dbus-run-session labwc -S lxqt-session
 fi

@@ -146,6 +146,12 @@ jobs:
             cp -a "$EFI_SRC" ./rootfs/usr/lib/bootupd/updates/EFI/BOOT/BOOTX64.EFI
             cp -a "$EFI_SRC" ./rootfs/usr/lib/bootupd/updates/EFI/systemd/systemd-bootx64.efi
           fi
+          if [ -d ./rootfs/usr/share/mime ] && command -v update-mime-database >/dev/null 2>&1; then
+            update-mime-database ./rootfs/usr/share/mime || true
+          fi
+          if [ -d ./rootfs/usr/share/applications ] && command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database ./rootfs/usr/share/applications || true
+          fi
           python3 ./scripts/pack-layers.py snap /tmp/snaps/s1_fedora.pkl
 
           # === [Layer 02] 编译并安装 wlroots 0.18 + libsfdo + labwc ===

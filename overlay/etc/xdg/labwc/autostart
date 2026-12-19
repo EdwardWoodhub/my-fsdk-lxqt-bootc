@@ -1,1 +1,1 @@
-lxqt-session &
+# lxqt-session is launched via 'labwc -S lxqt-session' in .bash_profile

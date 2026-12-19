@@ -45,6 +45,7 @@ def should_copy_rpm_file(p):
         "/usr/share/lxqt/",
         "/usr/share/applications/",
         "/usr/share/icons/",
+        "/usr/share/mime/",
         "/usr/share/fonts/",
         "/usr/share/themes/",
         "/etc/xdg/lxqt/",
