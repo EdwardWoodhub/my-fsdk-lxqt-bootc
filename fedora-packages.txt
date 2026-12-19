@@ -52,6 +52,7 @@ google-noto-sans-cjk-sc-fonts
 adwaita-icon-theme
 lxqt-themes
 hicolor-icon-theme
+papirus-icon-theme
 fastfetch
 
 # 常用 CLI 工具（文本/编辑/文件/网络/系统/磁盘）

@@ -120,6 +120,12 @@ jobs:
             fi
           done
           python3 ./scripts/import-fedora-rt.py ./fedora-packages.txt
+          if [ -f ./rootfs/etc/xdg/lxqt/panel.conf ]; then
+            sed -i '\|^icon=/usr/share/icons/hicolor/scalable/places/start-here\.svg$|d' ./rootfs/etc/xdg/lxqt/panel.conf
+          fi
+          if [ -d ./rootfs/usr/share/icons/Papirus ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache -f ./rootfs/usr/share/icons/Papirus || true
+          fi
           mkdir -p ./rootfs/etc/pki/tls/certs ./rootfs/etc/ssl/certs ./rootfs/etc/pki/ca-trust/extracted/pem
           if [ -f /etc/pki/tls/certs/ca-bundle.crt ]; then
             cp -aL /etc/pki/tls/certs/ca-bundle.crt ./rootfs/etc/pki/tls/certs/ca-bundle.crt

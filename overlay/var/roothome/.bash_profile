@@ -7,6 +7,7 @@ if [ "$(tty)" = "/dev/tty1" ] && [ -z "$WAYLAND_DISPLAY" ]; then
   export XDG_SESSION_TYPE=wayland
   export QT_QPA_PLATFORM=wayland
   export QT_PLUGIN_PATH=/opt/fedora-rt/qt6/plugins
+  export QT_QPA_PLATFORMTHEME=lxqt
   export XDG_DATA_DIRS="/usr/local/share:/usr/share:/opt/fedora-rt/share"
   export XDG_CONFIG_DIRS="/etc/xdg:/opt/fedora-rt/etc/xdg"
   export WLR_RENDERER=pixman
