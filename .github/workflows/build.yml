@@ -16,6 +16,7 @@ on:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    timeout-minutes: 120  # Job级别的时间限制
     container:
       image: fedora:44
       options: --privileged
