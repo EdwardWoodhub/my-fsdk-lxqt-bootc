@@ -2,7 +2,7 @@ name: Sync GHCR to Aliyun ACR
 
 on:
   workflow_run:
-    workflows: ["Build my-fsdk-lxqt-bootc OCI Image"]
+    workflows: ["Build VMware VMDK & Publish Release"]
     types: [completed]
   workflow_dispatch:
 
