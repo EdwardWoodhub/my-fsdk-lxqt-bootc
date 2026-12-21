@@ -1,10 +1,6 @@
 name: Smoke Test bootc Upgrade & Data Persistence
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - ".github/workflows/upgrade-smoke-test.yml"
   workflow_run:
     workflows: ["Build my-fsdk-lxqt-bootc OCI Image"]
     types: [completed]

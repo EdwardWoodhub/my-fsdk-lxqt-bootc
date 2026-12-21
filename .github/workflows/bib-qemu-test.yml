@@ -1,10 +1,6 @@
 name: Test bootc Disk Install & QEMU Boot
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - ".github/workflows/bib-qemu-test.yml"
   workflow_run:
     workflows: ["Build my-fsdk-lxqt-bootc OCI Image"]
     types: [completed]
