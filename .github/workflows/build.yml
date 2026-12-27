@@ -44,7 +44,7 @@ jobs:
           python3 ./scripts/pack-layers.py snap /tmp/snaps/s_empty.pkl
 
           # === [Layer 00] 构建 Freedesktop SDK 核心底座、内核 initramfs 与静态 init 跳板 ===
-          bst --fetchers 2 build image/rootfs.bst
+          bst --fetchers 8 build image/rootfs.bst
           rm -rf ./rootfs && bst artifact checkout image/rootfs.bst --directory ./rootfs
           rm -rf "$XDG_CACHE_HOME"
 
