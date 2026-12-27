@@ -38,15 +38,15 @@ jobs:
 
       - name: Build base rootfs & generate 4 layered tarballs
         env:
-          XDG_CACHE_HOME: /tmp/bst-cache
+          XDG_CACHE_HOME: ${{ github.workspace }}/.bst-cache
         run: |
-          mkdir -p /tmp/bst-cache /tmp/snaps
-          mount -t tmpfs -o size=24G tmpfs /tmp/bst-cache
+          mkdir -p "$XDG_CACHE_HOME" /tmp/snaps
           python3 ./scripts/pack-layers.py snap /tmp/snaps/s_empty.pkl
 
           # === [Layer 00] 构建 Freedesktop SDK 核心底座、内核 initramfs 与静态 init 跳板 ===
-          bst build image/rootfs.bst
+          bst --fetchers 2 build image/rootfs.bst
           rm -rf ./rootfs && bst artifact checkout image/rootfs.bst --directory ./rootfs
+          rm -rf "$XDG_CACHE_HOME"
 
           KVER=$(ls ./rootfs/usr/lib/modules | head -n 1)
           mkdir -p "./rootfs/usr/lib/modules/${KVER}" ./rootfs/usr/lib/ostree
