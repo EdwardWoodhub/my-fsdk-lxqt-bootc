@@ -112,6 +112,7 @@ jobs:
           ldconfig -r ./rootfs
           cp -a ./rootfs/etc/ld.so.cache ./rootfs/usr/etc/ld.so.cache || true
           python3 ./scripts/pack-layers.py snap /tmp/snaps/s0_fsdk.pkl
+          python3 ./scripts/pack-layers.py diff /tmp/snaps/s_empty.pkl /tmp/snaps/s0_fsdk.pkl ./layer0-fsdk.tar
 
           # === [Layer 01] 提取 fedora-packages.txt 软件包与 /opt/fedora-rt 隔离运行时 ===
           cp -a /usr/bin/lsinitrd ./rootfs/usr/bin/lsinitrd
@@ -154,6 +155,7 @@ jobs:
             update-desktop-database ./rootfs/usr/share/applications || true
           fi
           python3 ./scripts/pack-layers.py snap /tmp/snaps/s1_fedora.pkl
+          python3 ./scripts/pack-layers.py diff /tmp/snaps/s0_fsdk.pkl /tmp/snaps/s1_fedora.pkl ./layer1-fedora-rt.tar
 
           # === [Layer 02] 编译并安装 wlroots 0.18 + libsfdo + labwc ===
           REPO_DIR="$(pwd)"
@@ -190,6 +192,7 @@ jobs:
           done
           ldconfig -r ./rootfs
           python3 ./scripts/pack-layers.py snap /tmp/snaps/s2_labwc.pkl
+          python3 ./scripts/pack-layers.py diff /tmp/snaps/s1_fedora.pkl /tmp/snaps/s2_labwc.pkl ./layer2-labwc.tar
 
           # === [Layer 03] 合入 overlay/ 配置、用户/PAM 与 systemd 服务单元 ===
           cp -a ./overlay/. ./rootfs/
@@ -281,9 +284,6 @@ jobs:
           python3 ./scripts/pack-layers.py snap /tmp/snaps/s3_overlay.pkl
 
           # 导出 4 个增量层 tarball
-          python3 ./scripts/pack-layers.py diff /tmp/snaps/s_empty.pkl /tmp/snaps/s0_fsdk.pkl ./layer0-fsdk.tar
-          python3 ./scripts/pack-layers.py diff /tmp/snaps/s0_fsdk.pkl /tmp/snaps/s1_fedora.pkl ./layer1-fedora-rt.tar
-          python3 ./scripts/pack-layers.py diff /tmp/snaps/s1_fedora.pkl /tmp/snaps/s2_labwc.pkl ./layer2-labwc.tar
           python3 ./scripts/pack-layers.py diff /tmp/snaps/s2_labwc.pkl /tmp/snaps/s3_overlay.pkl ./layer3-overlay.tar
 
       - name: Commit 4-layer bootc OCI image & Push to GHCR
